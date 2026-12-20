@@ -13,12 +13,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.schmidt.foodrecipefinder.R
 import com.schmidt.foodrecipefinder.presentation.components.Header
+import com.schmidt.foodrecipefinder.presentation.components.IngredientsWidget
 
 @Composable
 fun RecipeListScreen(
@@ -26,6 +29,8 @@ fun RecipeListScreen(
     modifier: Modifier = Modifier
 ) {
     val placeholderRecipes = listOf("1" to "Sample Recipe 1", "2" to "Sample Recipe 2")
+    // TODO: move to a ViewModel once ingredients drive recipe search
+    val ingredients = remember { mutableStateListOf<String>() }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -43,6 +48,14 @@ fun RecipeListScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                item(key = "ingredients_widget") {
+                    IngredientsWidget(
+                        ingredients = ingredients,
+                        onAddIngredient = { ingredients.add(it) },
+                        onUpdateIngredient = { index, value -> ingredients[index] = value },
+                        onRemoveIngredient = { ingredients.removeAt(it) },
+                    )
+                }
                 items(
                     items = placeholderRecipes,
                     key = { (id, _) -> id }

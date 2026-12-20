@@ -10,10 +10,6 @@
         <option name="selectionMode" value="DROPDOWN" />
         <DialogSelection />
       </SelectionState>
-      <SelectionState runConfigName="header_logoMatchesExpectedWidth()">
-        <option name="selectionMode" value="DROPDOWN" />
-        <DialogSelection />
-      </SelectionState>
       <SelectionState runConfigName="RecipeListScreenTest">
         <option name="selectionMode" value="DROPDOWN" />
         <DialogSelection />
