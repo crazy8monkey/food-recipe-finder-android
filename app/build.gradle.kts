@@ -1,6 +1,47 @@
+import com.android.build.api.variant.BuildConfigField
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlinx.serialization)
+}
+
+/**
+ * Secrets exposed to the app as BuildConfig fields. Each is resolved in this order:
+ *  1. Environment variable          -> CI (e.g. GitHub Actions secrets)
+ *  2. secrets.properties            -> local development, git-ignored
+ *  3. local.defaults.properties     -> committed blank placeholders, so a fresh clone builds
+ */
+val secretKeys = listOf("APP_ID", "APP_KEY")
+
+fun loadProperties(fileName: String): Properties = Properties().apply {
+    val file = rootProject.file(fileName)
+    if (file.isFile) file.inputStream().use(::load)
+}
+
+val secretProperties = loadProperties("secrets.properties")
+val defaultSecretProperties = loadProperties("local.defaults.properties")
+
+fun resolveSecret(key: String): Provider<String> =
+    providers.environmentVariable(key)
+        .orElse(providers.provider { secretProperties.getProperty(key) })
+        .orElse(providers.provider { defaultSecretProperties.getProperty(key) })
+        .orElse("")
+        .map { it.trim().removeSurrounding("\"") }
+
+androidComponents {
+    onVariants { variant ->
+        secretKeys.forEach { key ->
+            variant.buildConfigFields?.put(
+                key,
+                resolveSecret(key).map { value ->
+                    val escaped = value.replace("\\", "\\\\").replace("\"", "\\\"")
+                    BuildConfigField("String", "\"$escaped\"", null)
+                }
+            )
+        }
+    }
 }
 
 android {
@@ -38,6 +79,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     testOptions {
         unitTests {
@@ -57,8 +99,15 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.ktx)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.ui)
+    implementation(libs.algolia.search.client)
+    implementation(libs.ktor.client.okhttp)
+    implementation(libs.ktor.client.content.negotiation)
+    implementation(libs.ktor.serialization.kotlinx.json)
+    implementation(libs.kotlinx.serialization.json)
     testImplementation(libs.junit)
+    testImplementation(libs.ktor.client.mock)
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.androidx.compose.ui.test.junit4)
     testImplementation(libs.androidx.junit)

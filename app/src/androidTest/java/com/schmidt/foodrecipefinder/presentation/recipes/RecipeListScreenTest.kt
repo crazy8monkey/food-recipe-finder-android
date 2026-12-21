@@ -7,6 +7,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollToNode
+import com.schmidt.foodrecipefinder.domain.model.Recipe
 import org.junit.Rule
 import org.junit.Test
 
@@ -18,7 +19,13 @@ class RecipeListScreenTest {
     @Test
     fun recipeListScreen_displaysHeaderLogo() {
         composeTestRule.setContent {
-            RecipeListScreen()
+            RecipeListContent(
+                uiState = RecipeListUiState(),
+                onAddIngredient = {},
+                onUpdateIngredient = { _, _ -> },
+                onRemoveIngredient = {},
+                onRecipeClick = {}
+            )
         }
 
         composeTestRule
@@ -28,8 +35,19 @@ class RecipeListScreenTest {
 
     @Test
     fun recipeListScreen_displaysInitialRecipeItem() {
+        val testRecipes = listOf(
+            Recipe(id = "1", name = "Sample Recipe 1"),
+            Recipe(id = "2", name = "Sample Recipe 2")
+        )
+
         composeTestRule.setContent {
-            RecipeListScreen()
+            RecipeListContent(
+                uiState = RecipeListUiState(recipes = testRecipes),
+                onAddIngredient = {},
+                onUpdateIngredient = { _, _ -> },
+                onRemoveIngredient = {},
+                onRecipeClick = {}
+            )
         }
 
         composeTestRule
@@ -39,8 +57,19 @@ class RecipeListScreenTest {
 
     @Test
     fun recipeListScreen_scrollsLazyColumnToLaterItem() {
+        val testRecipes = listOf(
+            Recipe(id = "1", name = "Sample Recipe 1"),
+            Recipe(id = "2", name = "Sample Recipe 2")
+        )
+
         composeTestRule.setContent {
-            RecipeListScreen()
+            RecipeListContent(
+                uiState = RecipeListUiState(recipes = testRecipes),
+                onAddIngredient = {},
+                onUpdateIngredient = { _, _ -> },
+                onRemoveIngredient = {},
+                onRecipeClick = {}
+            )
         }
 
         composeTestRule
