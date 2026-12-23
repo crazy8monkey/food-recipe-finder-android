@@ -1,6 +1,8 @@
 package com.schmidt.foodrecipefinder.data.remote.datasource
 
 import com.schmidt.foodrecipefinder.data.remote.client.AlgoliaApiClient
+import com.schmidt.foodrecipefinder.data.remote.dto.AlgoliaCategoryDto
+import com.schmidt.foodrecipefinder.data.remote.dto.AlgoliaIngredientDto
 import com.schmidt.foodrecipefinder.data.remote.dto.AlgoliaRecipeDto
 import com.schmidt.foodrecipefinder.data.remote.dto.AlgoliaSearchResponseDto
 
@@ -24,7 +26,8 @@ class AlgoliaRecipeDataSourceImpl(
         )
     }
 
-    override suspend fun getRecipeById(id: String): AlgoliaRecipeDto? {
-        return apiClient.getRecipeById(id)
-    }
+    override suspend fun searchIngredients(query: String, hitsPerPage: Int): List<AlgoliaIngredientDto> =
+        apiClient.searchIngredients(query, hitsPerPage)
+
+    override suspend fun getAllCategories(): List<AlgoliaCategoryDto> = apiClient.getAllCategories()
 }

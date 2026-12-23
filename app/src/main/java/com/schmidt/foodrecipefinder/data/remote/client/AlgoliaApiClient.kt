@@ -1,5 +1,7 @@
 package com.schmidt.foodrecipefinder.data.remote.client
 
+import com.schmidt.foodrecipefinder.data.remote.dto.AlgoliaCategoryDto
+import com.schmidt.foodrecipefinder.data.remote.dto.AlgoliaIngredientDto
 import com.schmidt.foodrecipefinder.data.remote.dto.AlgoliaRecipeDto
 import com.schmidt.foodrecipefinder.data.remote.dto.AlgoliaSearchResponseDto
 
@@ -16,5 +18,12 @@ interface AlgoliaApiClient {
         hitsPerPage: Int = 20
     ): AlgoliaSearchResponseDto<AlgoliaRecipeDto>
 
-    suspend fun getRecipeById(objectId: String): AlgoliaRecipeDto?
+    /**
+     * Searches the ingredients index for [query] (Algolia ranking, typo tolerance, prefix matching).
+     * Empty when no credentials are available.
+     */
+    suspend fun searchIngredients(query: String, hitsPerPage: Int = 10): List<AlgoliaIngredientDto>
+
+    /** Every record in the categories index. Empty when no credentials are available. */
+    suspend fun getAllCategories(): List<AlgoliaCategoryDto>
 }

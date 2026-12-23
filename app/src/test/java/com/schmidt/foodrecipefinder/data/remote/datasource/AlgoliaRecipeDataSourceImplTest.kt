@@ -1,6 +1,8 @@
 package com.schmidt.foodrecipefinder.data.remote.datasource
 
 import com.schmidt.foodrecipefinder.data.remote.client.AlgoliaApiClient
+import com.schmidt.foodrecipefinder.data.remote.dto.AlgoliaCategoryDto
+import com.schmidt.foodrecipefinder.data.remote.dto.AlgoliaIngredientDto
 import com.schmidt.foodrecipefinder.data.remote.dto.AlgoliaRecipeDto
 import com.schmidt.foodrecipefinder.data.remote.dto.AlgoliaSearchResponseDto
 import kotlinx.coroutines.test.runTest
@@ -37,11 +39,15 @@ class AlgoliaRecipeDataSourceImplTest {
             )
         }
 
-        override suspend fun getRecipeById(objectId: String): AlgoliaRecipeDto? {
-            return if (objectId == "fake-1") {
-                AlgoliaRecipeDto(objectId = "fake-1", name = "Fake Recipe")
-            } else null
+        var lastIngredientQuery: String? = null
+
+        override suspend fun searchIngredients(query: String, hitsPerPage: Int): List<AlgoliaIngredientDto> {
+            lastIngredientQuery = query
+            return listOf(AlgoliaIngredientDto(objectId = "101", name = "Garlic"))
         }
+
+        override suspend fun getAllCategories(): List<AlgoliaCategoryDto> =
+            listOf(AlgoliaCategoryDto(objectId = "7", name = "Dinner"))
     }
 
     @Test
@@ -64,17 +70,5 @@ class AlgoliaRecipeDataSourceImplTest {
         assertEquals(10, fakeClient.lastHitsPerPage)
         assertEquals(1, result.hits.size)
         assertEquals("Fake Recipe", result.hits[0].name)
-    }
-
-    @Test
-    fun `getRecipeById returns recipe DTO when found`() = runTest {
-        val fakeClient = FakeAlgoliaApiClient()
-        val dataSource = AlgoliaRecipeDataSourceImpl(apiClient = fakeClient)
-
-        val recipe = dataSource.getRecipeById("fake-1")
-        assertEquals("Fake Recipe", recipe?.name)
-
-        val notFound = dataSource.getRecipeById("unknown")
-        assertEquals(null, notFound)
     }
 }

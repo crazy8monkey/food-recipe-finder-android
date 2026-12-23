@@ -13,6 +13,3 @@
 .externalNativeBuild
 .cxx
 local.properties
-
-# API keys / credentials (see local.defaults.properties for the expected keys)
-secrets.properties

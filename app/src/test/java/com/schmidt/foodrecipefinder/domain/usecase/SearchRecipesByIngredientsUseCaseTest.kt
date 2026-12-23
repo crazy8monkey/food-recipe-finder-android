@@ -1,5 +1,7 @@
 package com.schmidt.foodrecipefinder.domain.usecase
 
+import com.schmidt.foodrecipefinder.domain.model.Category
+import com.schmidt.foodrecipefinder.domain.model.Ingredient
 import com.schmidt.foodrecipefinder.domain.model.Recipe
 import com.schmidt.foodrecipefinder.domain.model.SearchResult
 import com.schmidt.foodrecipefinder.domain.repository.RecipeRepository
@@ -36,8 +38,10 @@ class SearchRecipesByIngredientsUseCaseTest {
             )
         }
 
-        override suspend fun getRecipeById(id: String): Result<Recipe> =
-            Result.success(Recipe(id = id, name = "Omelette"))
+        override suspend fun searchIngredients(query: String, limit: Int): Result<List<Ingredient>> =
+            Result.success(emptyList())
+
+        override suspend fun getAllCategories(): Result<List<Category>> = Result.success(emptyList())
     }
 
     @Test

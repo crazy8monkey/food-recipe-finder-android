@@ -1,6 +1,7 @@
 package com.schmidt.foodrecipefinder.presentation.components
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Surface
@@ -54,6 +55,14 @@ import com.schmidt.foodrecipefinder.ui.theme.HeaderNavyBlue
  *
  * Renders as a full-width button showing the ingredient count; tapping it opens a bottom sheet
  * with the editor. The ingredient list is hoisted.
+ *
+ * Search is driven by the caller (e.g. the Algolia ingredients index):
+ * @param onQueryChange Called with the text as the user types; the caller searches with it.
+ * @param suggestions Ingredient names matching the current text, best first, as returned by the
+ * search. Already-added ingredients are hidden.
+ * @param restrictToSuggestions When true, only a suggested ingredient can be added, so each one
+ * maps to an ingredient id. When false (default), any free text can be added.
+ * @param isSearching True while results for the current text are loading.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -64,6 +73,10 @@ fun IngredientsWidget(
     onRemoveIngredient: (index: Int) -> Unit,
     modifier: Modifier = Modifier,
     title: String = "Ingredients",
+    suggestions: List<String> = emptyList(),
+    onQueryChange: (String) -> Unit = {},
+    restrictToSuggestions: Boolean = false,
+    isSearching: Boolean = false,
 ) {
     var showSheet by rememberSaveable { mutableStateOf(false) }
 
@@ -107,6 +120,10 @@ fun IngredientsWidget(
                 onUpdateIngredient = onUpdateIngredient,
                 onRemoveIngredient = onRemoveIngredient,
                 title = title,
+                suggestions = suggestions,
+                onQueryChange = onQueryChange,
+                restrictToSuggestions = restrictToSuggestions,
+                isSearching = isSearching,
                 modifier = Modifier
                     .navigationBarsPadding()
                     .imePadding(),
@@ -137,23 +154,47 @@ private fun IngredientsEditor(
     onUpdateIngredient: (index: Int, newValue: String) -> Unit,
     onRemoveIngredient: (index: Int) -> Unit,
     title: String,
+    suggestions: List<String>,
+    onQueryChange: (String) -> Unit,
+    restrictToSuggestions: Boolean,
+    isSearching: Boolean,
     modifier: Modifier = Modifier,
 ) {
     var input by rememberSaveable { mutableStateOf("") }
     var editingIndex by rememberSaveable { mutableStateOf<Int?>(null) }
     val isEditing = editingIndex != null
 
+    fun setInput(value: String) {
+        input = value
+        onQueryChange(value)
+    }
+
+    // Names already in the list (except the one being edited) aren't suggested again.
+    val taken = ingredients
+        .filterIndexed { index, _ -> index != editingIndex }
+        .map { it.lowercase() }
+        .toSet()
+    val matches = if (input.isBlank()) emptyList() else visibleSuggestions(suggestions, taken)
+    // When restricted, the typed text must resolve to exactly one suggested ingredient.
+    val resolved: String? = when {
+        !restrictToSuggestions -> input.trim().takeIf { it.isNotEmpty() }
+        else -> matches.firstOrNull { it.equals(input.trim(), ignoreCase = true) }
+            ?: matches.singleOrNull()
+    }
+
     fun resetInput() {
-        input = ""
+        setInput("")
         editingIndex = null
     }
 
-    fun submit() {
-        val value = input.trim()
-        if (value.isEmpty()) return
+    fun commit(value: String) {
         val index = editingIndex
         if (index != null) onUpdateIngredient(index, value) else onAddIngredient(value)
         resetInput()
+    }
+
+    fun submit() {
+        commit(resolved ?: return)
     }
 
     Column(
@@ -172,11 +213,24 @@ private fun IngredientsEditor(
 
         OutlinedTextField(
             value = input,
-            onValueChange = { input = it },
+            onValueChange = ::setInput,
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             label = { Text(if (isEditing) "Update ingredient" else "Add an ingredient") },
-            placeholder = { Text("e.g. 2 cups flour") },
+            placeholder = { Text(if (restrictToSuggestions) "Search, e.g. garlic" else "e.g. 2 cups flour") },
+            supportingText = if (restrictToSuggestions && input.isNotBlank() && resolved == null) {
+                {
+                    Text(
+                        when {
+                            matches.isNotEmpty() -> "Choose an ingredient from the list"
+                            isSearching -> "Searching…"
+                            else -> "No matching ingredient"
+                        }
+                    )
+                }
+            } else {
+                null
+            },
             keyboardOptions = KeyboardOptions(
                 capitalization = KeyboardCapitalization.Sentences,
                 imeAction = ImeAction.Done,
@@ -190,13 +244,20 @@ private fun IngredientsEditor(
             ),
         )
 
+        if (matches.isNotEmpty()) {
+            IngredientSuggestions(
+                suggestions = matches,
+                onPick = ::commit,
+            )
+        }
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Button(
                 onClick = ::submit,
-                enabled = input.isNotBlank(),
+                enabled = resolved != null,
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = 48.dp),
@@ -230,7 +291,7 @@ private fun IngredientsEditor(
                         isBeingEdited = index == editingIndex,
                         onEdit = {
                             editingIndex = index
-                            input = ingredient
+                            setInput(ingredient)
                         },
                         onRemove = {
                             when {
@@ -242,6 +303,50 @@ private fun IngredientsEditor(
                         },
                     )
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Search results to show: keeps the search's ranking, hides [taken] (already-added) names and
+ * duplicates, and caps the list at [limit].
+ */
+internal fun visibleSuggestions(
+    suggestions: List<String>,
+    taken: Set<String> = emptySet(),
+    limit: Int = MAX_SUGGESTIONS,
+): List<String> =
+    suggestions
+        .filter { it.isNotBlank() && it.lowercase() !in taken }
+        .distinctBy { it.lowercase() }
+        .take(limit)
+
+private const val MAX_SUGGESTIONS = 5
+
+@Composable
+private fun IngredientSuggestions(
+    suggestions: List<String>,
+    onPick: (String) -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(6.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column {
+            suggestions.forEachIndexed { index, name ->
+                if (index > 0) HorizontalDivider()
+                Text(
+                    text = name,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = HeaderNavyBlue,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClickLabel = "Add $name") { onPick(name) }
+                        .heightIn(min = 48.dp)
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                )
             }
         }
     }
@@ -288,6 +393,19 @@ internal fun IngredientsWidgetPreview() {
             onRemoveIngredient = { ingredients.removeAt(it) },
             modifier = Modifier.padding(16.dp),
         )
+    }
+}
+
+@Preview(showBackground = true, widthDp = 360, heightDp = 360)
+@Composable
+internal fun IngredientSuggestionsPreview() {
+    MaterialTheme {
+        Column(Modifier.padding(16.dp)) {
+            IngredientSuggestions(
+                suggestions = visibleSuggestions(listOf("Garlic", "Garlic Powder", "Garam Masala", "Sugar")),
+                onPick = {},
+            )
+        }
     }
 }
 

@@ -1,8 +1,12 @@
 package com.schmidt.foodrecipefinder.data.repository
 
 import com.schmidt.foodrecipefinder.data.remote.datasource.AlgoliaRecipeDataSource
+import com.schmidt.foodrecipefinder.data.remote.dto.AlgoliaCategoryDto
+import com.schmidt.foodrecipefinder.data.remote.dto.AlgoliaIngredientDto
 import com.schmidt.foodrecipefinder.data.remote.dto.AlgoliaRecipeDto
 import com.schmidt.foodrecipefinder.data.remote.dto.AlgoliaSearchResponseDto
+import com.schmidt.foodrecipefinder.domain.model.Category
+import com.schmidt.foodrecipefinder.domain.model.Ingredient
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -29,9 +33,22 @@ class RecipeRepositoryImplTest {
             )
         }
 
-        override suspend fun getRecipeById(id: String): AlgoliaRecipeDto? {
+        override suspend fun searchIngredients(query: String, hitsPerPage: Int): List<AlgoliaIngredientDto> {
             if (shouldFail) throw RuntimeException("Network error")
-            return if (id == "rec-1") AlgoliaRecipeDto(objectId = "rec-1", name = "Pancake") else null
+            // Relevance order from Algolia, including a record without a name.
+            return listOf(
+                AlgoliaIngredientDto(objectId = "g", name = "Garlic"),
+                AlgoliaIngredientDto(objectId = "x", name = " "),
+                AlgoliaIngredientDto(objectId = "gp", name = "Garlic Powder"),
+            )
+        }
+
+        override suspend fun getAllCategories(): List<AlgoliaCategoryDto> {
+            if (shouldFail) throw RuntimeException("Network error")
+            return listOf(
+                AlgoliaCategoryDto(objectId = "9", name = "Dinner"),
+                AlgoliaCategoryDto(objectId = "7", name = "breakfast"),
+            )
         }
     }
 
@@ -40,7 +57,7 @@ class RecipeRepositoryImplTest {
         val fakeDataSource = FakeRecipeDataSource()
         val repository = RecipeRepositoryImpl(remoteDataSource = fakeDataSource)
 
-        val result = repository.searchRecipes(query = "pancake", ingredients = listOf("flour", "milk"))
+        val result = repository.searchRecipes(query = "pancake", ingredientIds = listOf("1", "2"))
 
         assertTrue(result.isSuccess)
         val searchResult = result.getOrThrow()
@@ -60,13 +77,28 @@ class RecipeRepositoryImplTest {
     }
 
     @Test
-    fun `getRecipeById returns failure when recipe is not found`() = runTest {
-        val fakeDataSource = FakeRecipeDataSource()
-        val repository = RecipeRepositoryImpl(remoteDataSource = fakeDataSource)
+    fun `getAllCategories maps to domain and sorts by name case-insensitively`() = runTest {
+        val repository = RecipeRepositoryImpl(remoteDataSource = FakeRecipeDataSource())
 
-        val result = repository.getRecipeById("unknown-id")
+        val categories = repository.getAllCategories().getOrThrow()
 
-        assertTrue(result.isFailure)
-        assertTrue(result.exceptionOrNull() is NoSuchElementException)
+        assertEquals(listOf(Category("7", "breakfast"), Category("9", "Dinner")), categories)
+    }
+
+    @Test
+    fun `lookups return failure on exception`() = runTest {
+        val repository = RecipeRepositoryImpl(remoteDataSource = FakeRecipeDataSource().apply { shouldFail = true })
+
+        assertTrue(repository.getAllCategories().isFailure)
+        assertTrue(repository.searchIngredients("gar").isFailure)
+    }
+
+    @Test
+    fun `searchIngredients keeps Algolia relevance order and drops nameless records`() = runTest {
+        val repository = RecipeRepositoryImpl(remoteDataSource = FakeRecipeDataSource())
+
+        val ingredients = repository.searchIngredients("gar").getOrThrow()
+
+        assertEquals(listOf(Ingredient("g", "Garlic"), Ingredient("gp", "Garlic Powder")), ingredients)
     }
 }

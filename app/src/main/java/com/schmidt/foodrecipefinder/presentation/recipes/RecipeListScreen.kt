@@ -42,7 +42,8 @@ fun RecipeListScreen(
         onUpdateIngredient = viewModel::updateIngredient,
         onRemoveIngredient = viewModel::removeIngredient,
         onRecipeClick = onRecipeClick,
-        modifier = modifier
+        modifier = modifier,
+        onIngredientQueryChange = viewModel::onIngredientQueryChange
     )
 }
 
@@ -53,7 +54,8 @@ fun RecipeListContent(
     onUpdateIngredient: (index: Int, newValue: String) -> Unit,
     onRemoveIngredient: (index: Int) -> Unit,
     onRecipeClick: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onIngredientQueryChange: (String) -> Unit = {}
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -77,7 +79,25 @@ fun RecipeListContent(
                         onAddIngredient = onAddIngredient,
                         onUpdateIngredient = onUpdateIngredient,
                         onRemoveIngredient = onRemoveIngredient,
+                        // Results from the Algolia ingredients index for the current text.
+                        suggestions = uiState.ingredientSuggestions.map { it.name },
+                        onQueryChange = onIngredientQueryChange,
+                        // If ingredient search is unavailable, fall back to free text.
+                        restrictToSuggestions = !uiState.ingredientSearchFailed,
+                        isSearching = uiState.isSearchingIngredients,
                     )
+                }
+
+                if (uiState.unmatchedIngredients.isNotEmpty()) {
+                    item(key = "unmatched_ingredients") {
+                        Text(
+                            text = "Not used in search (unknown ingredient): " +
+                                uiState.unmatchedIngredients.joinToString(", "),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 16.dp)
+                        )
+                    }
                 }
 
                 if (uiState.isLoading) {
@@ -104,7 +124,7 @@ fun RecipeListContent(
                     }
                 }
 
-                if (!uiState.isLoading && uiState.recipes.isEmpty() && uiState.ingredients.isNotEmpty()) {
+                if (!uiState.isLoading && uiState.recipes.isEmpty() && uiState.hasFilters) {
                     item(key = "empty_recipes") {
                         Text(
                             text = "No recipes found matching your ingredients.",

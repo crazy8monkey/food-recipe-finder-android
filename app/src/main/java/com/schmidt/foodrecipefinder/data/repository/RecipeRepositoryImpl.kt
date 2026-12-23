@@ -2,6 +2,8 @@ package com.schmidt.foodrecipefinder.data.repository
 
 import com.schmidt.foodrecipefinder.data.mapper.toDomain
 import com.schmidt.foodrecipefinder.data.remote.datasource.AlgoliaRecipeDataSource
+import com.schmidt.foodrecipefinder.domain.model.Category
+import com.schmidt.foodrecipefinder.domain.model.Ingredient
 import com.schmidt.foodrecipefinder.domain.model.Recipe
 import com.schmidt.foodrecipefinder.domain.model.SearchResult
 import com.schmidt.foodrecipefinder.domain.repository.RecipeRepository
@@ -12,15 +14,14 @@ class RecipeRepositoryImpl(
 
     override suspend fun searchRecipes(
         query: String,
-        ingredients: List<String>,
+        ingredientIds: List<String>,
         page: Int,
         hitsPerPage: Int
     ): Result<SearchResult<Recipe>> {
         return runCatching {
             remoteDataSource.searchRecipes(
                 query = query,
-                // TODO: domain still passes ingredient names; resolve them to Algolia ingredient objectIDs.
-                ingredientIds = ingredients,
+                ingredientIds = ingredientIds,
                 page = page,
                 hitsPerPage = hitsPerPage
             ).toDomain()
@@ -43,11 +44,20 @@ class RecipeRepositoryImpl(
         }
     }
 
-    override suspend fun getRecipeById(id: String): Result<Recipe> {
+    override suspend fun searchIngredients(query: String, limit: Int): Result<List<Ingredient>> {
         return runCatching {
-            val dto = remoteDataSource.getRecipeById(id)
-                ?: throw NoSuchElementException("Recipe with ID $id not found")
-            dto.toDomain()
+            // Keep Algolia's relevance order; just drop records without a usable name.
+            remoteDataSource.searchIngredients(query, limit)
+                .map { it.toDomain() }
+                .filter { it.name.isNotBlank() }
+        }
+    }
+
+    override suspend fun getAllCategories(): Result<List<Category>> {
+        return runCatching {
+            remoteDataSource.getAllCategories()
+                .map { it.toDomain() }
+                .sortedBy { it.name.lowercase() }
         }
     }
 }

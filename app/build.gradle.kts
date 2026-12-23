@@ -1,4 +1,3 @@
-import com.android.build.api.variant.BuildConfigField
 import java.util.Properties
 
 plugins {
@@ -7,41 +6,9 @@ plugins {
     alias(libs.plugins.kotlinx.serialization)
 }
 
-/**
- * Secrets exposed to the app as BuildConfig fields. Each is resolved in this order:
- *  1. Environment variable          -> CI (e.g. GitHub Actions secrets)
- *  2. secrets.properties            -> local development, git-ignored
- *  3. local.defaults.properties     -> committed blank placeholders, so a fresh clone builds
- */
-val secretKeys = listOf("APP_ID", "APP_KEY")
-
-fun loadProperties(fileName: String): Properties = Properties().apply {
-    val file = rootProject.file(fileName)
-    if (file.isFile) file.inputStream().use(::load)
-}
-
-val secretProperties = loadProperties("secrets.properties")
-val defaultSecretProperties = loadProperties("local.defaults.properties")
-
-fun resolveSecret(key: String): Provider<String> =
-    providers.environmentVariable(key)
-        .orElse(providers.provider { secretProperties.getProperty(key) })
-        .orElse(providers.provider { defaultSecretProperties.getProperty(key) })
-        .orElse("")
-        .map { it.trim().removeSurrounding("\"") }
-
-androidComponents {
-    onVariants { variant ->
-        secretKeys.forEach { key ->
-            variant.buildConfigFields?.put(
-                key,
-                resolveSecret(key).map { value ->
-                    val escaped = value.replace("\\", "\\\\").replace("\"", "\\\"")
-                    BuildConfigField("String", "\"$escaped\"", null)
-                }
-            )
-        }
-    }
+// Values from the git-ignored local.properties (never committed).
+val localProps = Properties().apply {
+    rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
 
 android {
@@ -60,6 +27,9 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        buildConfigField("String", "MOBILE_APP_API_KEY", "\"${localProps.getProperty("MOBILE_APP_API_KEY", "")}\"")
+        buildConfigField("String", "API_BASE_URL", "\"${localProps.getProperty("API_BASE_URL", "")}\"")
     }
 
     buildTypes {
@@ -106,6 +76,10 @@ dependencies {
     implementation(libs.ktor.client.content.negotiation)
     implementation(libs.ktor.serialization.kotlinx.json)
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.retrofit)
+    implementation(libs.retrofit.converter.kotlinx.serialization)
+    implementation(libs.okhttp)
+    implementation(libs.kotlinx.coroutines.android)
     testImplementation(libs.junit)
     testImplementation(libs.ktor.client.mock)
     testImplementation(platform(libs.androidx.compose.bom))
