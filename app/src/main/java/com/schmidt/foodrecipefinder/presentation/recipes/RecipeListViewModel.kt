@@ -119,22 +119,6 @@ class RecipeListViewModel(
         search()
     }
 
-    fun updateIngredient(index: Int, newValue: String) {
-        val trimmed = newValue.trim()
-        if (trimmed.isEmpty()) return
-        _uiState.update { current ->
-            val updated = current.ingredients.toMutableList()
-            if (index in updated.indices) {
-                updated[index] = trimmed
-            }
-            current.copy(
-                ingredients = updated,
-                ingredientIdsByName = current.ingredientIdsByName.withResolved(trimmed, current.ingredientSuggestions)
-            )
-        }
-        onIngredientQueryChange("")
-        search()
-    }
 
     fun removeIngredient(index: Int) {
         _uiState.update { current ->

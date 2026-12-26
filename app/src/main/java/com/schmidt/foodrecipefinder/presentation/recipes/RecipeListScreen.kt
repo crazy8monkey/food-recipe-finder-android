@@ -39,7 +39,6 @@ fun RecipeListScreen(
     RecipeListContent(
         uiState = uiState,
         onAddIngredient = viewModel::addIngredient,
-        onUpdateIngredient = viewModel::updateIngredient,
         onRemoveIngredient = viewModel::removeIngredient,
         onRecipeClick = onRecipeClick,
         modifier = modifier,
@@ -51,7 +50,6 @@ fun RecipeListScreen(
 fun RecipeListContent(
     uiState: RecipeListUiState,
     onAddIngredient: (String) -> Unit,
-    onUpdateIngredient: (index: Int, newValue: String) -> Unit,
     onRemoveIngredient: (index: Int) -> Unit,
     onRecipeClick: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -77,7 +75,6 @@ fun RecipeListContent(
                     IngredientsWidget(
                         ingredients = uiState.ingredients,
                         onAddIngredient = onAddIngredient,
-                        onUpdateIngredient = onUpdateIngredient,
                         onRemoveIngredient = onRemoveIngredient,
                         // Results from the Algolia ingredients index for the current text.
                         suggestions = uiState.ingredientSuggestions.map { it.name },
@@ -194,7 +191,6 @@ private fun RecipeListScreenPreview() {
                 )
             ),
             onAddIngredient = {},
-            onUpdateIngredient = { _, _ -> },
             onRemoveIngredient = {},
             onRecipeClick = {}
         )

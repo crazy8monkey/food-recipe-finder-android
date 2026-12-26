@@ -22,7 +22,6 @@ class RecipeListScreenTest {
             RecipeListContent(
                 uiState = RecipeListUiState(),
                 onAddIngredient = {},
-                onUpdateIngredient = { _, _ -> },
                 onRemoveIngredient = {},
                 onRecipeClick = {}
             )
@@ -44,7 +43,6 @@ class RecipeListScreenTest {
             RecipeListContent(
                 uiState = RecipeListUiState(recipes = testRecipes),
                 onAddIngredient = {},
-                onUpdateIngredient = { _, _ -> },
                 onRemoveIngredient = {},
                 onRecipeClick = {}
             )
@@ -66,7 +64,6 @@ class RecipeListScreenTest {
             RecipeListContent(
                 uiState = RecipeListUiState(recipes = testRecipes),
                 onAddIngredient = {},
-                onUpdateIngredient = { _, _ -> },
                 onRemoveIngredient = {},
                 onRecipeClick = {}
             )

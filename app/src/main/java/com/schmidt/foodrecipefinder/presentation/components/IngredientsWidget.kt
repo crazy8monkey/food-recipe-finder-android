@@ -3,36 +3,34 @@ package com.schmidt.foodrecipefinder.presentation.components
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Surface
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.unit.sp
-import com.schmidt.foodrecipefinder.ui.theme.AccentPink
-import com.schmidt.foodrecipefinder.ui.theme.IngredientsPillText
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -42,19 +40,26 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.schmidt.foodrecipefinder.R
+import com.schmidt.foodrecipefinder.ui.theme.AccentPink
 import com.schmidt.foodrecipefinder.ui.theme.HeaderNavyBlue
+import com.schmidt.foodrecipefinder.ui.theme.IngredientsPillText
 
 /**
- * Button-style widget for adding/updating ingredients.
+ * Button-style widget for adding/removing ingredients.
  *
- * Renders as a full-width button showing the ingredient count; tapping it opens a bottom sheet
- * with the editor. The ingredient list is hoisted.
+ * Renders as a full-width button; tapping it opens a bottom sheet with the editor. Added
+ * ingredients are shown as chips that are removed by tapping them. The ingredient list is hoisted.
  *
  * Search is driven by the caller (e.g. the Algolia ingredients index):
  * @param onQueryChange Called with the text as the user types; the caller searches with it.
@@ -69,7 +74,6 @@ import com.schmidt.foodrecipefinder.ui.theme.HeaderNavyBlue
 fun IngredientsWidget(
     ingredients: List<String>,
     onAddIngredient: (String) -> Unit,
-    onUpdateIngredient: (index: Int, newValue: String) -> Unit,
     onRemoveIngredient: (index: Int) -> Unit,
     modifier: Modifier = Modifier,
     title: String = "Ingredients",
@@ -117,7 +121,6 @@ fun IngredientsWidget(
             IngredientsEditor(
                 ingredients = ingredients,
                 onAddIngredient = onAddIngredient,
-                onUpdateIngredient = onUpdateIngredient,
                 onRemoveIngredient = onRemoveIngredient,
                 title = title,
                 suggestions = suggestions,
@@ -143,15 +146,11 @@ private fun PlusCircleIcon(modifier: Modifier = Modifier) {
     }
 }
 
-/**
- * Editor for adding ingredients and editing/removing existing ones.
- * Tapping "Edit" on a row loads it into the field and switches the primary button to "Update".
- */
+/** Editor for adding ingredients and removing added ones (shown as chips). */
 @Composable
 private fun IngredientsEditor(
     ingredients: List<String>,
     onAddIngredient: (String) -> Unit,
-    onUpdateIngredient: (index: Int, newValue: String) -> Unit,
     onRemoveIngredient: (index: Int) -> Unit,
     title: String,
     suggestions: List<String>,
@@ -161,19 +160,14 @@ private fun IngredientsEditor(
     modifier: Modifier = Modifier,
 ) {
     var input by rememberSaveable { mutableStateOf("") }
-    var editingIndex by rememberSaveable { mutableStateOf<Int?>(null) }
-    val isEditing = editingIndex != null
 
     fun setInput(value: String) {
         input = value
         onQueryChange(value)
     }
 
-    // Names already in the list (except the one being edited) aren't suggested again.
-    val taken = ingredients
-        .filterIndexed { index, _ -> index != editingIndex }
-        .map { it.lowercase() }
-        .toSet()
+    // Names already in the list aren't suggested again.
+    val taken = ingredients.map { it.lowercase() }.toSet()
     val matches = if (input.isBlank()) emptyList() else visibleSuggestions(suggestions, taken)
     // When restricted, the typed text must resolve to exactly one suggested ingredient.
     val resolved: String? = when {
@@ -182,15 +176,9 @@ private fun IngredientsEditor(
             ?: matches.singleOrNull()
     }
 
-    fun resetInput() {
-        setInput("")
-        editingIndex = null
-    }
-
     fun commit(value: String) {
-        val index = editingIndex
-        if (index != null) onUpdateIngredient(index, value) else onAddIngredient(value)
-        resetInput()
+        onAddIngredient(value)
+        setInput("")
     }
 
     fun submit() {
@@ -216,7 +204,7 @@ private fun IngredientsEditor(
             onValueChange = ::setInput,
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
-            label = { Text(if (isEditing) "Update ingredient" else "Add an ingredient") },
+            label = { Text("Add an ingredient") },
             placeholder = { Text(if (restrictToSuggestions) "Search, e.g. garlic" else "e.g. 2 cups flour") },
             supportingText = if (restrictToSuggestions && input.isNotBlank() && resolved == null) {
                 {
@@ -251,29 +239,16 @@ private fun IngredientsEditor(
             )
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        Button(
+            onClick = ::submit,
+            enabled = resolved != null,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp),
+            shape = RoundedCornerShape(6.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = HeaderNavyBlue),
         ) {
-            Button(
-                onClick = ::submit,
-                enabled = resolved != null,
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 48.dp),
-                shape = RoundedCornerShape(6.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = HeaderNavyBlue),
-            ) {
-                Text(if (isEditing) "Update" else "Add")
-            }
-            if (isEditing) {
-                TextButton(
-                    onClick = ::resetInput,
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) {
-                    Text("Cancel", color = HeaderNavyBlue)
-                }
-            }
+            Text("Add")
         }
 
         if (ingredients.isEmpty()) {
@@ -283,27 +258,10 @@ private fun IngredientsEditor(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else {
-            Column {
-                ingredients.forEachIndexed { index, ingredient ->
-                    if (index > 0) HorizontalDivider()
-                    IngredientRow(
-                        ingredient = ingredient,
-                        isBeingEdited = index == editingIndex,
-                        onEdit = {
-                            editingIndex = index
-                            setInput(ingredient)
-                        },
-                        onRemove = {
-                            when {
-                                editingIndex == index -> resetInput()
-                                editingIndex != null && editingIndex!! > index ->
-                                    editingIndex = editingIndex!! - 1
-                            }
-                            onRemoveIngredient(index)
-                        },
-                    )
-                }
-            }
+            IngredientChips(
+                ingredients = ingredients,
+                onRemove = onRemoveIngredient,
+            )
         }
     }
 }
@@ -352,31 +310,33 @@ private fun IngredientSuggestions(
     }
 }
 
+/** Added ingredients as wrapping chips; tapping a chip (or its ✕) removes it. */
 @Composable
-private fun IngredientRow(
-    ingredient: String,
-    isBeingEdited: Boolean,
-    onEdit: () -> Unit,
-    onRemove: () -> Unit,
+private fun IngredientChips(
+    ingredients: List<String>,
+    onRemove: (index: Int) -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(
-            text = ingredient,
-            modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.bodyLarge,
-            fontWeight = if (isBeingEdited) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (isBeingEdited) HeaderNavyBlue else MaterialTheme.colorScheme.onSurface,
-        )
-        TextButton(onClick = onEdit) {
-            Text("Edit", color = HeaderNavyBlue)
-        }
-        TextButton(onClick = onRemove) {
-            Text("Remove", color = MaterialTheme.colorScheme.error)
+        ingredients.forEachIndexed { index, ingredient ->
+            InputChip(
+                selected = false,
+                onClick = { onRemove(index) },
+                label = { Text(ingredient) },
+                trailingIcon = {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_close),
+                        contentDescription = "Remove $ingredient",
+                        modifier = Modifier.size(InputChipDefaults.IconSize),
+                    )
+                },
+                colors = InputChipDefaults.inputChipColors(
+                    labelColor = HeaderNavyBlue,
+                    trailingIconColor = HeaderNavyBlue,
+                ),
+            )
         }
     }
 }
@@ -389,7 +349,6 @@ internal fun IngredientsWidgetPreview() {
         IngredientsWidget(
             ingredients = ingredients,
             onAddIngredient = { ingredients.add(it) },
-            onUpdateIngredient = { i, value -> ingredients[i] = value },
             onRemoveIngredient = { ingredients.removeAt(it) },
             modifier = Modifier.padding(16.dp),
         )
@@ -411,12 +370,24 @@ internal fun IngredientSuggestionsPreview() {
 
 @Preview(showBackground = true, widthDp = 360)
 @Composable
+internal fun IngredientChipsPreview() {
+    MaterialTheme {
+        Column(Modifier.padding(16.dp)) {
+            IngredientChips(
+                ingredients = listOf("Garlic", "Garbanzo Beans", "Garam Masala", "Olive Oil", "Salt"),
+                onRemove = {},
+            )
+        }
+    }
+}
+
+@Preview(showBackground = true, widthDp = 360)
+@Composable
 internal fun IngredientsWidgetEmptyPreview() {
     MaterialTheme {
         IngredientsWidget(
             ingredients = emptyList(),
             onAddIngredient = {},
-            onUpdateIngredient = { _, _ -> },
             onRemoveIngredient = {},
             modifier = Modifier.padding(16.dp),
         )
