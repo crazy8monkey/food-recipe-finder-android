@@ -1,10 +1,8 @@
 package com.schmidt.foodrecipefinder.domain.usecase
 
-import com.schmidt.foodrecipefinder.domain.model.Category
-import com.schmidt.foodrecipefinder.domain.model.Ingredient
 import com.schmidt.foodrecipefinder.domain.model.Recipe
-import com.schmidt.foodrecipefinder.domain.model.SearchResult
-import com.schmidt.foodrecipefinder.domain.repository.RecipeRepository
+import com.schmidt.foodrecipefinder.testing.FakeRecipeRepository
+import com.schmidt.foodrecipefinder.testing.FakeRecipeRepository.RecipeSearch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -12,53 +10,41 @@ import org.junit.Test
 
 class SearchRecipesUseCaseTest {
 
-    private class FakeRecipeRepository : RecipeRepository {
-        var lastQuery: String = ""
-        var lastIngredientIds: List<String> = emptyList()
+    @Test
+    fun `use case trims query and drops blank ingredient and category ids`() = runTest {
+        val repo = FakeRecipeRepository(recipes = listOf(Recipe(id = "1", name = "Taco")))
 
-        override suspend fun searchRecipes(
-            query: String,
-            ingredientIds: List<String>,
-            categoryIds: List<String>,
-            page: Int,
-            hitsPerPage: Int
-        ): Result<SearchResult<Recipe>> {
-            lastQuery = query
-            lastIngredientIds = ingredientIds
-            return Result.success(
-                SearchResult(
-                    items = listOf(Recipe(id = "1", name = "Taco")),
-                    page = page,
-                    totalPages = 1,
-                    totalHits = 1
-                )
-            )
-        }
+        val result = SearchRecipesUseCase(repo)(
+            query = "  pasta  ",
+            ingredientIds = listOf("id-tomato", "", "id-cheese"),
+            categoryIds = listOf(" ", "id-italian"),
+            page = 2,
+            hitsPerPage = 5,
+        )
 
-        override suspend fun searchRecipesByIngredients(
-            ingredients: List<String>,
-            page: Int,
-            hitsPerPage: Int
-        ): Result<SearchResult<Recipe>> = searchRecipes(query = "", ingredientIds = ingredients, categoryIds = emptyList(), page = page, hitsPerPage = hitsPerPage)
-
-        override suspend fun searchIngredients(query: String, limit: Int): Result<List<Ingredient>> =
-            Result.success(emptyList())
-
-        override suspend fun getAllCategories(): Result<List<Category>> = Result.success(emptyList())
+        assertEquals(listOf("Taco"), result.getOrThrow().items.map { it.name })
+        assertEquals(
+            RecipeSearch("pasta", listOf("id-tomato", "id-cheese"), listOf("id-italian"), page = 2, hitsPerPage = 5),
+            repo.recipeSearches.single(),
+        )
     }
 
     @Test
-    fun `use case trims query and drops blank ingredient ids`() = runTest {
-        val fakeRepo = FakeRecipeRepository()
-        val useCase = SearchRecipesUseCase(repository = fakeRepo)
+    fun `defaults search the first page of 20 with no filters`() = runTest {
+        val repo = FakeRecipeRepository()
 
-        val result = useCase(
-            query = "  pasta  ",
-            ingredientIds = listOf("id-tomato", "", "id-cheese")
-        )
+        SearchRecipesUseCase(repo)()
 
-        assertTrue(result.isSuccess)
-        assertEquals("pasta", fakeRepo.lastQuery)
-        assertEquals(listOf("id-tomato", "id-cheese"), fakeRepo.lastIngredientIds)
+        assertEquals(RecipeSearch("", emptyList(), emptyList(), page = 0, hitsPerPage = 20), repo.recipeSearches.single())
+    }
+
+    @Test
+    fun `repository failures are passed through`() = runTest {
+        val repo = FakeRecipeRepository(failure = IllegalStateException("offline"))
+
+        val result = SearchRecipesUseCase(repo)(ingredientIds = listOf("id"))
+
+        assertTrue(result.isFailure)
+        assertEquals("offline", result.exceptionOrNull()?.message)
     }
 }

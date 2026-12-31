@@ -30,22 +30,6 @@ class RecipeRepositoryImpl(
         }
     }
 
-    override suspend fun searchRecipesByIngredients(
-        ingredients: List<String>,
-        page: Int,
-        hitsPerPage: Int
-    ): Result<SearchResult<Recipe>> {
-        return runCatching {
-            remoteDataSource.searchRecipes(
-                query = "",
-                // TODO: domain still passes ingredient names; resolve them to Algolia ingredient objectIDs.
-                ingredientIds = ingredients,
-                page = page,
-                hitsPerPage = hitsPerPage
-            ).toDomain()
-        }
-    }
-
     override suspend fun searchIngredients(query: String, limit: Int): Result<List<Ingredient>> {
         return runCatching {
             // Keep Algolia's relevance order; just drop records without a usable name.

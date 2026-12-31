@@ -101,126 +101,122 @@ fun RecipeListContent(
             Header(headerLogoRes = R.drawable.logo)
         }
     ) { innerPadding ->
-        Box(
+        LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
+                .padding(innerPadding),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                item(key = "ingredients_widget") {
-                    IngredientsWidget(
-                        ingredients = uiState.ingredients,
-                        onAddIngredient = onAddIngredient,
-                        onRemoveIngredient = onRemoveIngredient,
-                        // Results from the Algolia ingredients index for the current text.
-                        suggestions = uiState.ingredientSuggestions.map { it.name },
-                        onQueryChange = onIngredientQueryChange,
-                        // If ingredient search is unavailable, fall back to free text.
-                        restrictToSuggestions = !uiState.ingredientSearchFailed,
-                        isSearching = uiState.isSearchingIngredients,
+            item(key = "ingredients_widget") {
+                IngredientsWidget(
+                    ingredients = uiState.ingredients,
+                    onAddIngredient = onAddIngredient,
+                    onRemoveIngredient = onRemoveIngredient,
+                    // Results from the Algolia ingredients index for the current text.
+                    suggestions = uiState.ingredientSuggestions.map { it.name },
+                    onQueryChange = onIngredientQueryChange,
+                    // If ingredient search is unavailable, fall back to free text.
+                    restrictToSuggestions = !uiState.ingredientSearchFailed,
+                    isSearching = uiState.isSearchingIngredients,
+                )
+            }
+
+            item(key = "category_filter") {
+                CategoryFilterPanel(
+                    categories = uiState.categories,
+                    selectedIds = uiState.selectedCategoryIds,
+                    onToggleCategory = onToggleCategory,
+                    isLoading = uiState.isLoadingCategories,
+                    loadFailed = uiState.categoriesLoadFailed,
+                    onRetry = onRetryCategories,
+                )
+            }
+
+            if (uiState.unmatchedIngredients.isNotEmpty()) {
+                item(key = "unmatched_ingredients") {
+                    Text(
+                        text = "Not used in search (unknown ingredient): " +
+                            uiState.unmatchedIngredients.joinToString(", "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp)
                     )
                 }
+            }
 
-                item(key = "category_filter") {
-                    CategoryFilterPanel(
-                        categories = uiState.categories,
-                        selectedIds = uiState.selectedCategoryIds,
-                        onToggleCategory = onToggleCategory,
-                        isLoading = uiState.isLoadingCategories,
-                        loadFailed = uiState.categoriesLoadFailed,
-                        onRetry = onRetryCategories,
+            if (uiState.isLoading) {
+                item(key = "loading") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(32.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator()
+                    }
+                }
+            }
+
+            if (uiState.error != null) {
+                item(key = "error") {
+                    Text(
+                        text = uiState.error,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(16.dp)
                     )
                 }
+            }
 
-                if (uiState.unmatchedIngredients.isNotEmpty()) {
-                    item(key = "unmatched_ingredients") {
-                        Text(
-                            text = "Not used in search (unknown ingredient): " +
-                                uiState.unmatchedIngredients.joinToString(", "),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 16.dp)
-                        )
+            recipeStatusMessage(uiState)?.let { message ->
+                item(key = "recipe_status") {
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)
+                    )
+                }
+            }
+
+            items(
+                items = uiState.recipes,
+                key = { recipe -> recipe.id }
+            ) { recipe ->
+                RecipeCard(
+                    recipe = recipe,
+                    onClick = { onRecipeClick(recipe) },
+                    modifier = Modifier.animateItem()
+                )
+            }
+
+            when {
+                uiState.isLoadingMore -> item(key = "loading_more") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(32.dp))
                     }
                 }
-
-                if (uiState.isLoading) {
-                    item(key = "loading") {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(32.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            CircularProgressIndicator()
-                        }
-                    }
-                }
-
-                if (uiState.error != null) {
-                    item(key = "error") {
+                uiState.loadMoreError != null -> item(key = "load_more_error") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Text(
-                            text = uiState.error,
-                            color = MaterialTheme.colorScheme.error,
+                            text = "Couldn't load more recipes.",
                             style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.padding(16.dp)
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.weight(1f)
                         )
-                    }
-                }
-
-                recipeStatusMessage(uiState)?.let { message ->
-                    item(key = "recipe_status") {
-                        Text(
-                            text = message,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)
-                        )
-                    }
-                }
-
-                items(
-                    items = uiState.recipes,
-                    key = { recipe -> recipe.id }
-                ) { recipe ->
-                    RecipeCard(
-                        recipe = recipe,
-                        onClick = { onRecipeClick(recipe) },
-                        modifier = Modifier.animateItem()
-                    )
-                }
-
-                when {
-                    uiState.isLoadingMore -> item(key = "loading_more") {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            CircularProgressIndicator(modifier = Modifier.size(32.dp))
-                        }
-                    }
-                    uiState.loadMoreError != null -> item(key = "load_more_error") {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Couldn't load more recipes.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.weight(1f)
-                            )
-                            TextButton(onClick = onLoadMore) { Text("Retry") }
-                        }
+                        TextButton(onClick = onLoadMore) { Text("Retry") }
                     }
                 }
             }
@@ -228,10 +224,9 @@ fun RecipeListContent(
     }
 }
 
-
 @Preview(showBackground = true)
 @Composable
-private fun RecipeListScreenPreview() {
+internal fun RecipeListScreenPreview() {
     MaterialTheme {
         RecipeListContent(
             uiState = RecipeListUiState(

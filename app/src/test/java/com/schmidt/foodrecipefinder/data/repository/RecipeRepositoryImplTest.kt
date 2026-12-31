@@ -57,7 +57,9 @@ class RecipeRepositoryImplTest {
         val fakeDataSource = FakeRecipeDataSource()
         val repository = RecipeRepositoryImpl(remoteDataSource = fakeDataSource)
 
-        val result = repository.searchRecipes(query = "pancake", ingredientIds = listOf("1", "2"))
+        val result = repository.searchRecipes(
+            query = "pancake", ingredientIds = listOf("1", "2"), categoryIds = emptyList(), page = 0, hitsPerPage = 20
+        )
 
         assertTrue(result.isSuccess)
         val searchResult = result.getOrThrow()
@@ -70,7 +72,9 @@ class RecipeRepositoryImplTest {
         val fakeDataSource = FakeRecipeDataSource().apply { shouldFail = true }
         val repository = RecipeRepositoryImpl(remoteDataSource = fakeDataSource)
 
-        val result = repository.searchRecipes(query = "pancake")
+        val result = repository.searchRecipes(
+            query = "pancake", ingredientIds = emptyList(), categoryIds = emptyList(), page = 0, hitsPerPage = 20
+        )
 
         assertTrue(result.isFailure)
         assertEquals("Network error", result.exceptionOrNull()?.message)
@@ -90,14 +94,14 @@ class RecipeRepositoryImplTest {
         val repository = RecipeRepositoryImpl(remoteDataSource = FakeRecipeDataSource().apply { shouldFail = true })
 
         assertTrue(repository.getAllCategories().isFailure)
-        assertTrue(repository.searchIngredients("gar").isFailure)
+        assertTrue(repository.searchIngredients("gar", limit = 10).isFailure)
     }
 
     @Test
     fun `searchIngredients keeps Algolia relevance order and drops nameless records`() = runTest {
         val repository = RecipeRepositoryImpl(remoteDataSource = FakeRecipeDataSource())
 
-        val ingredients = repository.searchIngredients("gar").getOrThrow()
+        val ingredients = repository.searchIngredients("gar", limit = 10).getOrThrow()
 
         assertEquals(listOf(Ingredient("g", "Garlic"), Ingredient("gp", "Garlic Powder")), ingredients)
     }

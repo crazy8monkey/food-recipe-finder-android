@@ -2,7 +2,6 @@ package com.schmidt.foodrecipefinder.presentation.util
 
 import android.content.ActivityNotFoundException
 import android.content.Context
-import android.content.Intent
 import android.widget.Toast
 import androidx.browser.customtabs.CustomTabColorSchemeParams
 import androidx.browser.customtabs.CustomTabsIntent
@@ -12,10 +11,10 @@ import com.schmidt.foodrecipefinder.ui.theme.HeaderNavyBlue
 
 /**
  * Opens [url] in a Custom Tab: a browser tab that slides over the app, with a close button and
- * back gesture that return to the results. Falls back to any app that can open the link when no
- * browser supports Custom Tabs.
+ * back gesture that return to the results. Browsers without Custom Tabs support open it as a
+ * normal page.
  *
- * @return false if [url] isn't a web link or nothing on the device can open it.
+ * @return false if [url] isn't a web link or no app on the device can open it.
  */
 fun openRecipeUrl(context: Context, url: String): Boolean {
     val uri = webUriOrNull(url)?.toUri() ?: return false
@@ -34,15 +33,12 @@ fun openRecipeUrl(context: Context, url: String): Boolean {
         customTab.launchUrl(context, uri)
         true
     } catch (_: ActivityNotFoundException) {
-        try {
-            context.startActivity(Intent(Intent.ACTION_VIEW, uri))
-            true
-        } catch (_: ActivityNotFoundException) {
-            Toast.makeText(context, "No app available to open this recipe", Toast.LENGTH_SHORT).show()
-            false
-        }
+        Toast.makeText(context, NO_BROWSER_MESSAGE, Toast.LENGTH_SHORT).show()
+        false
     }
 }
+
+internal const val NO_BROWSER_MESSAGE = "No app available to open this recipe"
 
 /** Returns the trimmed [url] if it's an http(s) link, otherwise null (blank, other schemes). */
 internal fun webUriOrNull(url: String): String? {

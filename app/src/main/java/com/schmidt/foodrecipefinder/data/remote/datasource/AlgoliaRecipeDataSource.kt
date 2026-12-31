@@ -7,14 +7,14 @@ import com.schmidt.foodrecipefinder.data.remote.dto.AlgoliaSearchResponseDto
 
 interface AlgoliaRecipeDataSource {
     suspend fun searchRecipes(
-        query: String = "",
-        ingredientIds: List<String> = emptyList(),
-        categoryIds: List<String> = emptyList(),
-        page: Int = 0,
-        hitsPerPage: Int = 20
+        query: String,
+        ingredientIds: List<String>,
+        categoryIds: List<String>,
+        page: Int,
+        hitsPerPage: Int
     ): AlgoliaSearchResponseDto<AlgoliaRecipeDto>
 
-    suspend fun searchIngredients(query: String, hitsPerPage: Int = 10): List<AlgoliaIngredientDto>
+    suspend fun searchIngredients(query: String, hitsPerPage: Int): List<AlgoliaIngredientDto>
 
     suspend fun getAllCategories(): List<AlgoliaCategoryDto>
 }

@@ -40,9 +40,11 @@ class AlgoliaRecipeDataSourceImplTest {
         }
 
         var lastIngredientQuery: String? = null
+        var lastIngredientHitsPerPage: Int? = null
 
         override suspend fun searchIngredients(query: String, hitsPerPage: Int): List<AlgoliaIngredientDto> {
             lastIngredientQuery = query
+            lastIngredientHitsPerPage = hitsPerPage
             return listOf(AlgoliaIngredientDto(objectId = "101", name = "Garlic"))
         }
 
@@ -70,5 +72,22 @@ class AlgoliaRecipeDataSourceImplTest {
         assertEquals(10, fakeClient.lastHitsPerPage)
         assertEquals(1, result.hits.size)
         assertEquals("Fake Recipe", result.hits[0].name)
+    }
+
+    @Test
+    fun `searchIngredients forwards the query and limit`() = runTest {
+        val fakeClient = FakeAlgoliaApiClient()
+        val dataSource = AlgoliaRecipeDataSourceImpl(fakeClient)
+
+        assertEquals(listOf("Garlic"), dataSource.searchIngredients("gar", hitsPerPage = 3).map { it.name })
+        assertEquals("gar", fakeClient.lastIngredientQuery)
+        assertEquals(3, fakeClient.lastIngredientHitsPerPage)
+    }
+
+    @Test
+    fun `getAllCategories returns the client's categories`() = runTest {
+        val categories = AlgoliaRecipeDataSourceImpl(FakeAlgoliaApiClient()).getAllCategories()
+
+        assertEquals(listOf(AlgoliaCategoryDto(objectId = "7", name = "Dinner")), categories)
     }
 }

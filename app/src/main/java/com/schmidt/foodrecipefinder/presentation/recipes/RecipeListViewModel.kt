@@ -9,7 +9,6 @@ import com.schmidt.foodrecipefinder.domain.model.Recipe
 import com.schmidt.foodrecipefinder.domain.model.SearchResult
 import com.schmidt.foodrecipefinder.domain.usecase.GetCategoriesUseCase
 import com.schmidt.foodrecipefinder.domain.usecase.SearchIngredientsUseCase
-import com.schmidt.foodrecipefinder.domain.usecase.SearchRecipesByIngredientsUseCase
 import com.schmidt.foodrecipefinder.domain.usecase.SearchRecipesUseCase
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
@@ -38,7 +37,6 @@ data class RecipeListUiState(
     val selectedCategoryIds: List<String> = emptyList(),
     val isLoadingCategories: Boolean = false,
     val categoriesLoadFailed: Boolean = false,
-    val query: String = "",
     val recipes: List<Recipe> = emptyList(),
     /** True while the first page of a new search loads. */
     val isLoading: Boolean = false,
@@ -57,10 +55,6 @@ data class RecipeListUiState(
     val hasFilters: Boolean
         get() = ingredients.isNotEmpty() || selectedCategoryIds.isNotEmpty()
 
-    /** Names of the picked categories, in the order picked. */
-    val selectedCategoryNames: List<String>
-        get() = selectedCategoryIds.mapNotNull { id -> categories.firstOrNull { it.id == id }?.name }
-
     /** Ids of the picked ingredients, for the Algolia `ingredientIds` filter. */
     val selectedIngredientIds: List<String>
         get() = ingredients.mapNotNull { ingredientIdsByName[it.lowercase()] }.distinct()
@@ -73,7 +67,6 @@ data class RecipeListUiState(
 @OptIn(FlowPreview::class)
 class RecipeListViewModel(
     private val searchRecipesUseCase: SearchRecipesUseCase = ServiceLocator.searchRecipesUseCase,
-    private val searchRecipesByIngredientsUseCase: SearchRecipesByIngredientsUseCase = ServiceLocator.searchRecipesByIngredientsUseCase,
     private val searchIngredientsUseCase: SearchIngredientsUseCase = ServiceLocator.searchIngredientsUseCase,
     private val getCategoriesUseCase: GetCategoriesUseCase = ServiceLocator.getCategoriesUseCase,
     /** Wait this long after the last keystroke before querying the ingredients index. */
@@ -178,34 +171,22 @@ class RecipeListViewModel(
         search()
     }
 
-
     fun removeIngredient(index: Int) {
+        if (index !in _uiState.value.ingredients.indices) return
         _uiState.update { current ->
-            val updated = current.ingredients.toMutableList()
-            if (index in updated.indices) {
-                updated.removeAt(index)
-            }
-            current.copy(ingredients = updated)
+            current.copy(ingredients = current.ingredients.filterIndexed { i, _ -> i != index })
         }
         search()
     }
 
-    fun updateSearchQuery(query: String) {
-        _uiState.update { it.copy(query = query) }
-    }
-
+    /** With nothing selected there's nothing to search for, so no request is made. */
     private suspend fun fetchRecipes(state: RecipeListUiState, page: Int): Result<SearchResult<Recipe>> =
-        if (state.hasFilters || state.query.isNotBlank()) {
+        if (!state.hasFilters) {
+            Result.success(SearchResult(items = emptyList(), page = 0, totalPages = 0, totalHits = 0))
+        } else {
             searchRecipesUseCase(
-                query = state.query,
                 ingredientIds = state.selectedIngredientIds,
                 categoryIds = state.selectedCategoryIds,
-                page = page,
-                hitsPerPage = PAGE_SIZE
-            )
-        } else {
-            searchRecipesByIngredientsUseCase(
-                ingredients = emptyList(),
                 page = page,
                 hitsPerPage = PAGE_SIZE
             )

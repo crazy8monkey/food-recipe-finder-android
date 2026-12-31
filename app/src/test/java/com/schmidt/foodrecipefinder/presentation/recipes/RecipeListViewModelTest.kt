@@ -7,8 +7,8 @@ import com.schmidt.foodrecipefinder.domain.model.SearchResult
 import com.schmidt.foodrecipefinder.domain.repository.RecipeRepository
 import com.schmidt.foodrecipefinder.domain.usecase.GetCategoriesUseCase
 import com.schmidt.foodrecipefinder.domain.usecase.SearchIngredientsUseCase
-import com.schmidt.foodrecipefinder.domain.usecase.SearchRecipesByIngredientsUseCase
 import com.schmidt.foodrecipefinder.domain.usecase.SearchRecipesUseCase
+import com.schmidt.foodrecipefinder.testing.FakeRecipeRepository as SharedFakeRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -65,19 +65,12 @@ class RecipeListViewModelTest {
             return Result.success(SearchResult(listOf(Recipe(id = "r1", name = "Aglio e Olio")), 0, 1, 1))
         }
 
-        override suspend fun searchRecipesByIngredients(
-            ingredients: List<String>,
-            page: Int,
-            hitsPerPage: Int
-        ): Result<SearchResult<Recipe>> = Result.success(SearchResult(emptyList(), 0, 0, 0))
-
         override suspend fun getAllCategories(): Result<List<Category>> =
             if (categoriesFail) Result.failure(RuntimeException("offline")) else Result.success(categories)
     }
 
     private fun viewModel(repository: RecipeRepository) = RecipeListViewModel(
         searchRecipesUseCase = SearchRecipesUseCase(repository),
-        searchRecipesByIngredientsUseCase = SearchRecipesByIngredientsUseCase(repository),
         searchIngredientsUseCase = SearchIngredientsUseCase(repository),
         getCategoriesUseCase = GetCategoriesUseCase(repository)
     )
@@ -167,7 +160,7 @@ class RecipeListViewModelTest {
         vm.toggleCategory("id-korean")
         advanceUntilIdle()
         assertEquals(listOf("id-thai", "id-korean"), repo.searchedCategoryIds.last())
-        assertEquals(listOf("Thai", "Korean"), vm.uiState.value.selectedCategoryNames)
+        assertEquals(listOf("id-thai", "id-korean"), vm.uiState.value.selectedCategoryIds)
 
         vm.toggleCategory("id-thai") // deselect
         advanceUntilIdle()
@@ -192,9 +185,6 @@ class RecipeListViewModelTest {
             val totalPages = (total + hitsPerPage - 1) / hitsPerPage
             return Result.success(SearchResult(items, page, totalPages, total))
         }
-
-        override suspend fun searchRecipesByIngredients(ingredients: List<String>, page: Int, hitsPerPage: Int) =
-            searchRecipes("", ingredients, emptyList(), page, hitsPerPage)
 
         override suspend fun searchIngredients(query: String, limit: Int): Result<List<Ingredient>> =
             Result.success(emptyList())
@@ -279,5 +269,114 @@ class RecipeListViewModelTest {
 
         assertFalse(vm.uiState.value.categoriesLoadFailed)
         assertEquals(2, vm.uiState.value.categories.size)
+    }
+
+    @Test
+    fun `loading categories again while a load is running is ignored`() = runTest(dispatcher) {
+        val repo = SharedFakeRepository()
+        val vm = viewModel(repo)
+
+        vm.loadCategories() // init already started one
+        advanceUntilIdle()
+
+        assertEquals(1, repo.categoryLoads)
+    }
+
+    @Test
+    fun `removing an ingredient searches again without it`() = runTest(dispatcher) {
+        val repo = FakeRecipeRepository()
+        val vm = viewModel(repo)
+        listOf("garlic", "olive").forEach { query ->
+            vm.onIngredientQueryChange(query)
+            advanceUntilIdle()
+            vm.addIngredient(vm.uiState.value.ingredientSuggestions.first().name)
+            advanceUntilIdle()
+        }
+
+        vm.removeIngredient(0)
+        advanceUntilIdle()
+
+        assertEquals(listOf("Olive Oil"), vm.uiState.value.ingredients)
+        assertEquals(listOf("id-oil"), repo.searchedIngredientIds.last())
+    }
+
+    @Test
+    fun `removing an index that doesn't exist changes nothing and doesn't search`() = runTest(dispatcher) {
+        val repo = FakeRecipeRepository()
+        val vm = viewModel(repo)
+        vm.toggleCategory("id-korean")
+        advanceUntilIdle()
+        val searches = repo.searchedCategoryIds.size
+
+        vm.removeIngredient(3)
+        vm.removeIngredient(-1)
+        advanceUntilIdle()
+
+        assertEquals(searches, repo.searchedCategoryIds.size)
+    }
+
+    @Test
+    fun `blank ingredient is not added`() = runTest(dispatcher) {
+        val repo = FakeRecipeRepository()
+        val vm = viewModel(repo)
+
+        vm.addIngredient("   ")
+        advanceUntilIdle()
+
+        assertTrue(vm.uiState.value.ingredients.isEmpty())
+        assertTrue(repo.searchedIngredientIds.isEmpty())
+    }
+
+    @Test
+    fun `clearing every filter empties the results without a request`() = runTest(dispatcher) {
+        val repo = FakeRecipeRepository()
+        val vm = viewModel(repo)
+        vm.toggleCategory("id-korean")
+        advanceUntilIdle()
+        assertEquals(1, vm.uiState.value.recipes.size)
+
+        vm.toggleCategory("id-korean")
+        advanceUntilIdle()
+
+        assertEquals(1, repo.searchedCategoryIds.size) // only the first search hit the repository
+        assertTrue(vm.uiState.value.recipes.isEmpty())
+        assertEquals(0, vm.uiState.value.totalHits)
+        assertFalse(vm.uiState.value.canLoadMore)
+    }
+
+    @Test
+    fun `failed search shows the error and stops loading`() = runTest(dispatcher) {
+        val repo = SharedFakeRepository(
+            categories = listOf(Category("k", "Korean")),
+            failure = RuntimeException("offline"),
+        )
+        val vm = viewModel(repo)
+
+        vm.toggleCategory("k")
+        advanceUntilIdle()
+
+        assertEquals("offline", vm.uiState.value.error)
+        assertFalse(vm.uiState.value.isLoading)
+
+        repo.failure = RuntimeException() // no message
+        vm.search()
+        advanceUntilIdle()
+        assertEquals("Failed to load recipes", vm.uiState.value.error)
+    }
+
+    @Test
+    fun `loadMore while a page is loading is ignored`() = runTest(dispatcher) {
+        val repo = PagedRecipeRepository(total = 45)
+        val vm = viewModel(repo)
+        vm.toggleCategory("id-korean")
+        advanceUntilIdle()
+
+        repo.failPages = true
+        vm.loadMore()
+        vm.loadMore() // ignored while the first is loading
+        advanceUntilIdle()
+
+        assertEquals(listOf(0, 1), repo.requestedPages)
+        assertEquals("offline", vm.uiState.value.loadMoreError)
     }
 }

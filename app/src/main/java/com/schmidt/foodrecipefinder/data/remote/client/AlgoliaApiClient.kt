@@ -11,18 +11,18 @@ interface AlgoliaApiClient {
      * @param categoryIds Recipes must be in **any** of these categories (OR).
      */
     suspend fun searchRecipes(
-        query: String = "",
-        ingredientIds: List<String> = emptyList(),
-        categoryIds: List<String> = emptyList(),
-        page: Int = 0,
-        hitsPerPage: Int = 20
+        query: String,
+        ingredientIds: List<String>,
+        categoryIds: List<String>,
+        page: Int,
+        hitsPerPage: Int
     ): AlgoliaSearchResponseDto<AlgoliaRecipeDto>
 
     /**
      * Searches the ingredients index for [query] (Algolia ranking, typo tolerance, prefix matching).
      * Empty when no credentials are available.
      */
-    suspend fun searchIngredients(query: String, hitsPerPage: Int = 10): List<AlgoliaIngredientDto>
+    suspend fun searchIngredients(query: String, hitsPerPage: Int): List<AlgoliaIngredientDto>
 
     /** Every record in the categories index. Empty when no credentials are available. */
     suspend fun getAllCategories(): List<AlgoliaCategoryDto>

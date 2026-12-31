@@ -19,6 +19,15 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
 
+/** Recipe search with first-page defaults, so each test only spells out what it checks. */
+private suspend fun AlgoliaApiClient.search(
+    query: String = "",
+    ingredientIds: List<String> = emptyList(),
+    categoryIds: List<String> = emptyList(),
+    page: Int = 0,
+    hitsPerPage: Int = 20,
+) = searchRecipes(query, ingredientIds, categoryIds, page, hitsPerPage)
+
 class AlgoliaApiClientImplTest {
 
     private val testConfig = AlgoliaConfig(applicationId = "TEST_APP_ID", apiKey = "TEST_API_KEY")
@@ -49,7 +58,7 @@ class AlgoliaApiClientImplTest {
             clientOptions = mockOptions { requests++; searchResponse() }
         )
 
-        val response = client.searchRecipes(query = "pizza")
+        val response = client.search(query = "pizza")
 
         assertEquals(0, response.hits.size)
         assertEquals(0, requests)
@@ -78,7 +87,7 @@ class AlgoliaApiClientImplTest {
             }
         )
 
-        val response = client.searchRecipes(
+        val response = client.search(
             query = "pizza",
             ingredientIds = listOf("101", "103"),
             categoryIds = listOf("7", "9")
@@ -106,8 +115,8 @@ class AlgoliaApiClientImplTest {
             clientOptions = mockOptions { searchResponse() }
         )
 
-        client.searchRecipes(query = "a")
-        client.searchRecipes(query = "b")
+        client.search(query = "a")
+        client.search(query = "b")
 
         assertEquals(1, configFetches)
     }
@@ -137,7 +146,7 @@ class AlgoliaApiClientImplTest {
             }
         )
 
-        val response = client.searchRecipes(query = "pizza")
+        val response = client.search(query = "pizza")
 
         assertEquals(0, response.nbHits)
         assertEquals(2, configFetches)
@@ -179,13 +188,13 @@ class AlgoliaApiClientImplTest {
             clock = { now }
         )
 
-        client.searchRecipes(query = "a")
-        client.searchRecipes(query = "b")
+        client.search(query = "a")
+        client.search(query = "b")
         assertEquals(1, configFetches)
 
         // Within the 60s skew of expires_at -> a new key is fetched first.
         now += 3_550
-        client.searchRecipes(query = "c")
+        client.search(query = "c")
         assertEquals(2, configFetches)
     }
 
@@ -222,7 +231,7 @@ class AlgoliaApiClientImplTest {
         val client = AlgoliaApiClientImpl(configProvider = { AlgoliaConfig() })
 
         assertEquals(emptyList<Any>(), client.getAllCategories())
-        assertEquals(emptyList<Any>(), client.searchIngredients("gar"))
+        assertEquals(emptyList<Any>(), client.searchIngredients("gar", hitsPerPage = 10))
     }
 
     @Test
