@@ -174,6 +174,98 @@ class RecipeListViewModelTest {
         assertEquals(listOf("id-korean"), repo.searchedCategoryIds.last())
     }
 
+    /** Recipes index with [total] hits, served [hitsPerPage] at a time like Algolia. */
+    private class PagedRecipeRepository(private val total: Int, var failPages: Boolean = false) : RecipeRepository {
+        val requestedPages = mutableListOf<Int>()
+
+        override suspend fun searchRecipes(
+            query: String,
+            ingredientIds: List<String>,
+            categoryIds: List<String>,
+            page: Int,
+            hitsPerPage: Int
+        ): Result<SearchResult<Recipe>> {
+            requestedPages += page
+            if (failPages && page > 0) return Result.failure(RuntimeException("offline"))
+            val items = (page * hitsPerPage until minOf(total, (page + 1) * hitsPerPage))
+                .map { Recipe(id = "r$it", name = "Recipe $it") }
+            val totalPages = (total + hitsPerPage - 1) / hitsPerPage
+            return Result.success(SearchResult(items, page, totalPages, total))
+        }
+
+        override suspend fun searchRecipesByIngredients(ingredients: List<String>, page: Int, hitsPerPage: Int) =
+            searchRecipes("", ingredients, emptyList(), page, hitsPerPage)
+
+        override suspend fun searchIngredients(query: String, limit: Int): Result<List<Ingredient>> =
+            Result.success(emptyList())
+
+        override suspend fun getAllCategories(): Result<List<Category>> =
+            Result.success(listOf(Category("id-korean", "Korean")))
+    }
+
+    @Test
+    fun `search loads 20 recipes and loadMore appends the next 20 until the last page`() = runTest(dispatcher) {
+        val repo = PagedRecipeRepository(total = 45)
+        val vm = viewModel(repo)
+        advanceUntilIdle()
+
+        vm.toggleCategory("id-korean")
+        advanceUntilIdle()
+        assertEquals(20, vm.uiState.value.recipes.size)
+        assertEquals(45, vm.uiState.value.totalHits)
+        assertTrue(vm.uiState.value.canLoadMore)
+
+        vm.loadMore()
+        vm.loadMore() // ignored: a page is already loading
+        advanceUntilIdle()
+        assertEquals(40, vm.uiState.value.recipes.size)
+
+        vm.loadMore()
+        advanceUntilIdle()
+        assertEquals(45, vm.uiState.value.recipes.size)
+        assertEquals("r44", vm.uiState.value.recipes.last().id)
+        assertFalse(vm.uiState.value.canLoadMore)
+
+        vm.loadMore() // no more pages
+        advanceUntilIdle()
+        assertEquals(listOf(0, 1, 2), repo.requestedPages)
+    }
+
+    @Test
+    fun `a new search starts again from the first page`() = runTest(dispatcher) {
+        val repo = PagedRecipeRepository(total = 45)
+        val vm = viewModel(repo)
+        vm.toggleCategory("id-korean")
+        advanceUntilIdle()
+        vm.loadMore()
+        advanceUntilIdle()
+
+        vm.toggleCategory("id-thai") // filters changed
+        advanceUntilIdle()
+
+        assertEquals(20, vm.uiState.value.recipes.size)
+        assertEquals(0, vm.uiState.value.page)
+    }
+
+    @Test
+    fun `failed page keeps loaded recipes and can be retried`() = runTest(dispatcher) {
+        val repo = PagedRecipeRepository(total = 45, failPages = true)
+        val vm = viewModel(repo)
+        vm.toggleCategory("id-korean")
+        advanceUntilIdle()
+
+        vm.loadMore()
+        advanceUntilIdle()
+        assertEquals(20, vm.uiState.value.recipes.size)
+        assertTrue(vm.uiState.value.loadMoreError != null)
+
+        repo.failPages = false
+        vm.loadMore()
+        advanceUntilIdle()
+        assertEquals(40, vm.uiState.value.recipes.size)
+        assertEquals(null, vm.uiState.value.loadMoreError)
+    }
+
     @Test
     fun `failed category load can be retried`() = runTest(dispatcher) {
         val repo = FakeRecipeRepository(categoriesFail = true)

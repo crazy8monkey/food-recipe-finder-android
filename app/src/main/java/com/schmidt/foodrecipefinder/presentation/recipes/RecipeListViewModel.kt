@@ -6,6 +6,7 @@ import com.schmidt.foodrecipefinder.di.ServiceLocator
 import com.schmidt.foodrecipefinder.domain.model.Category
 import com.schmidt.foodrecipefinder.domain.model.Ingredient
 import com.schmidt.foodrecipefinder.domain.model.Recipe
+import com.schmidt.foodrecipefinder.domain.model.SearchResult
 import com.schmidt.foodrecipefinder.domain.usecase.GetCategoriesUseCase
 import com.schmidt.foodrecipefinder.domain.usecase.SearchIngredientsUseCase
 import com.schmidt.foodrecipefinder.domain.usecase.SearchRecipesByIngredientsUseCase
@@ -39,9 +40,20 @@ data class RecipeListUiState(
     val categoriesLoadFailed: Boolean = false,
     val query: String = "",
     val recipes: List<Recipe> = emptyList(),
+    /** True while the first page of a new search loads. */
     val isLoading: Boolean = false,
-    val error: String? = null
+    val error: String? = null,
+    /** Last page loaded (0-based) and paging totals from Algolia. */
+    val page: Int = 0,
+    val totalPages: Int = 0,
+    val totalHits: Int = 0,
+    /** True while the next page loads (lazy loading as the user scrolls). */
+    val isLoadingMore: Boolean = false,
+    val loadMoreError: String? = null
 ) {
+    val canLoadMore: Boolean
+        get() = !isLoading && page + 1 < totalPages
+
     val hasFilters: Boolean
         get() = ingredients.isNotEmpty() || selectedCategoryIds.isNotEmpty()
 
@@ -73,6 +85,7 @@ class RecipeListViewModel(
 
     private val ingredientQuery = MutableStateFlow("")
     private var searchJob: Job? = null
+    private var loadMoreJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -181,24 +194,34 @@ class RecipeListViewModel(
         _uiState.update { it.copy(query = query) }
     }
 
+    private suspend fun fetchRecipes(state: RecipeListUiState, page: Int): Result<SearchResult<Recipe>> =
+        if (state.hasFilters || state.query.isNotBlank()) {
+            searchRecipesUseCase(
+                query = state.query,
+                ingredientIds = state.selectedIngredientIds,
+                categoryIds = state.selectedCategoryIds,
+                page = page,
+                hitsPerPage = PAGE_SIZE
+            )
+        } else {
+            searchRecipesByIngredientsUseCase(
+                ingredients = emptyList(),
+                page = page,
+                hitsPerPage = PAGE_SIZE
+            )
+        }
+
+    /** Starts a new search from the first page, replacing the current results. */
     fun search() {
         // Only the latest search matters, e.g. when several ingredients are added at once.
         searchJob?.cancel()
+        // A page of the previous search must not be appended to the new results.
+        loadMoreJob?.cancel()
         val currentState = _uiState.value
         searchJob = viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, error = null) }
+            _uiState.update { it.copy(isLoading = true, error = null, isLoadingMore = false, loadMoreError = null) }
 
-            val result = if (currentState.hasFilters || currentState.query.isNotBlank()) {
-                searchRecipesUseCase(
-                    query = currentState.query,
-                    ingredientIds = currentState.selectedIngredientIds,
-                    categoryIds = currentState.selectedCategoryIds
-                )
-            } else {
-                searchRecipesByIngredientsUseCase(
-                    ingredients = emptyList()
-                )
-            }
+            val result = fetchRecipes(currentState, page = 0)
 
             // The repository's runCatching swallows cancellation; don't publish a superseded result.
             ensureActive()
@@ -208,6 +231,9 @@ class RecipeListViewModel(
                     _uiState.update {
                         it.copy(
                             recipes = searchResult.items,
+                            page = 0,
+                            totalPages = searchResult.totalPages,
+                            totalHits = searchResult.totalHits,
                             isLoading = false
                         )
                     }
@@ -224,6 +250,43 @@ class RecipeListViewModel(
         }
     }
 
+    /**
+     * Loads the next [PAGE_SIZE] recipes of the current search and appends them. Called as the user
+     * scrolls near the end of the list; ignored while a page is loading or when there are no more.
+     */
+    fun loadMore() {
+        val currentState = _uiState.value
+        if (!currentState.canLoadMore || currentState.isLoadingMore || loadMoreJob?.isActive == true) return
+        val nextPage = currentState.page + 1
+        // Mark as loading before launching, so a second call right after this one is ignored.
+        _uiState.update { it.copy(isLoadingMore = true, loadMoreError = null) }
+        loadMoreJob = viewModelScope.launch {
+            val result = fetchRecipes(currentState, page = nextPage)
+            ensureActive()
+
+            _uiState.update { state ->
+                result.fold(
+                    onSuccess = { searchResult ->
+                        state.copy(
+                            // distinctBy: the index can shift between pages; keeps LazyColumn keys unique.
+                            recipes = (state.recipes + searchResult.items).distinctBy { it.id },
+                            page = nextPage,
+                            totalPages = searchResult.totalPages,
+                            totalHits = searchResult.totalHits,
+                            isLoadingMore = false
+                        )
+                    },
+                    onFailure = { throwable ->
+                        state.copy(
+                            isLoadingMore = false,
+                            loadMoreError = throwable.localizedMessage ?: "Failed to load more recipes"
+                        )
+                    }
+                )
+            }
+        }
+    }
+
     /** Records the id of [name] if it matches one of the Algolia [suggestions] (case-insensitive). */
     private fun Map<String, String>.withResolved(name: String, suggestions: List<Ingredient>): Map<String, String> {
         val match = suggestions.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: return this
@@ -232,5 +295,7 @@ class RecipeListViewModel(
 
     companion object {
         const val INGREDIENT_SEARCH_DEBOUNCE_MILLIS = 250L
+        /** Recipes per page (initial load and each lazy-loaded page). */
+        const val PAGE_SIZE = 20
     }
 }
