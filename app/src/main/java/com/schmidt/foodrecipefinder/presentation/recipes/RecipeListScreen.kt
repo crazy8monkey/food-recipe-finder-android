@@ -25,6 +25,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.schmidt.foodrecipefinder.R
 import com.schmidt.foodrecipefinder.domain.model.Recipe
+import com.schmidt.foodrecipefinder.domain.model.Category
+import com.schmidt.foodrecipefinder.presentation.components.CategoryFilterPanel
 import com.schmidt.foodrecipefinder.presentation.components.Header
 import com.schmidt.foodrecipefinder.presentation.components.IngredientsWidget
 
@@ -42,7 +44,9 @@ fun RecipeListScreen(
         onRemoveIngredient = viewModel::removeIngredient,
         onRecipeClick = onRecipeClick,
         modifier = modifier,
-        onIngredientQueryChange = viewModel::onIngredientQueryChange
+        onIngredientQueryChange = viewModel::onIngredientQueryChange,
+        onToggleCategory = viewModel::toggleCategory,
+        onRetryCategories = viewModel::loadCategories
     )
 }
 
@@ -53,7 +57,9 @@ fun RecipeListContent(
     onRemoveIngredient: (index: Int) -> Unit,
     onRecipeClick: (String) -> Unit,
     modifier: Modifier = Modifier,
-    onIngredientQueryChange: (String) -> Unit = {}
+    onIngredientQueryChange: (String) -> Unit = {},
+    onToggleCategory: (id: String) -> Unit = {},
+    onRetryCategories: () -> Unit = {}
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -82,6 +88,17 @@ fun RecipeListContent(
                         // If ingredient search is unavailable, fall back to free text.
                         restrictToSuggestions = !uiState.ingredientSearchFailed,
                         isSearching = uiState.isSearchingIngredients,
+                    )
+                }
+
+                item(key = "category_filter") {
+                    CategoryFilterPanel(
+                        categories = uiState.categories,
+                        selectedIds = uiState.selectedCategoryIds,
+                        onToggleCategory = onToggleCategory,
+                        isLoading = uiState.isLoadingCategories,
+                        loadFailed = uiState.categoriesLoadFailed,
+                        onRetry = onRetryCategories,
                     )
                 }
 
@@ -124,7 +141,7 @@ fun RecipeListContent(
                 if (!uiState.isLoading && uiState.recipes.isEmpty() && uiState.hasFilters) {
                     item(key = "empty_recipes") {
                         Text(
-                            text = "No recipes found matching your ingredients.",
+                            text = "No recipes found matching your ingredients and categories.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(16.dp)
@@ -181,7 +198,9 @@ private fun RecipeListScreenPreview() {
     MaterialTheme {
         RecipeListContent(
             uiState = RecipeListUiState(
-                ingredients = listOf("Flour", "Eggs"),
+                ingredients = listOf("Garlic"),
+                categories = listOf(Category("k", "Korean"), Category("t", "Thai"), Category("m", "Mexican")),
+                selectedCategoryIds = listOf("k"),
                 recipes = listOf(
                     Recipe(
                         id = "1",

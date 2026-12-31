@@ -15,6 +15,7 @@ class RecipeRepositoryImpl(
     override suspend fun searchRecipes(
         query: String,
         ingredientIds: List<String>,
+        categoryIds: List<String>,
         page: Int,
         hitsPerPage: Int
     ): Result<SearchResult<Recipe>> {
@@ -22,6 +23,7 @@ class RecipeRepositoryImpl(
             remoteDataSource.searchRecipes(
                 query = query,
                 ingredientIds = ingredientIds,
+                categoryIds = categoryIds,
                 page = page,
                 hitsPerPage = hitsPerPage
             ).toDomain()

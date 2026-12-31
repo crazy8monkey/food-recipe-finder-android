@@ -18,6 +18,7 @@ class SearchRecipesByIngredientsUseCaseTest {
         override suspend fun searchRecipes(
             query: String,
             ingredients: List<String>,
+            categoryIds: List<String>,
             page: Int,
             hitsPerPage: Int
         ): Result<SearchResult<Recipe>> = searchRecipesByIngredients(ingredients, page, hitsPerPage)

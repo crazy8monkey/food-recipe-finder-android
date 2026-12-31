@@ -6,10 +6,14 @@ import com.schmidt.foodrecipefinder.domain.model.Recipe
 import com.schmidt.foodrecipefinder.domain.model.SearchResult
 
 interface RecipeRepository {
-    /** @param ingredientIds Ingredient ids (from [searchIngredients]); recipes must contain all. */
+    /**
+     * @param ingredientIds Ingredient ids (from [searchIngredients]); recipes must contain all.
+     * @param categoryIds Category ids (from [getAllCategories]); recipes must be in at least one.
+     */
     suspend fun searchRecipes(
         query: String = "",
         ingredientIds: List<String> = emptyList(),
+        categoryIds: List<String> = emptyList(),
         page: Int = 0,
         hitsPerPage: Int = 20
     ): Result<SearchResult<Recipe>>

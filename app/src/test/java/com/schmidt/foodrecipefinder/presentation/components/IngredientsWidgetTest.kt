@@ -2,14 +2,14 @@ package com.schmidt.foodrecipefinder.presentation.components
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -19,7 +19,10 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import com.schmidt.foodrecipefinder.domain.model.Category
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -31,226 +34,83 @@ class IngredientsWidgetTest {
     @get:Rule
     val composeTestRule = createComposeRule()
 
-    @Test
-    fun ingredientsWidget_initialState_displaysPillButton() {
+    private fun setFreeTextContent(
+        ingredients: List<String> = emptyList(),
+        onAdd: (String) -> Unit = {},
+        onRemove: (Int) -> Unit = {},
+    ) {
         composeTestRule.setContent {
             MaterialTheme {
-                IngredientsWidget(
-                    ingredients = listOf("Flour", "Sugar"),
-                    onAddIngredient = {},
-                    onRemoveIngredient = {},
-                )
+                IngredientsWidget(ingredients = ingredients, onAddIngredient = onAdd, onRemoveIngredient = onRemove)
             }
         }
-
-        composeTestRule
-            .onNodeWithText("View/Add Ingredient(s)")
-            .assertIsDisplayed()
-            .assertHasClickAction()
-
-        composeTestRule
-            .onNodeWithText("Ingredients")
-            .assertDoesNotExist()
     }
 
     @Test
-    fun ingredientsWidget_clickPill_opensBottomSheetEditor() {
-        composeTestRule.setContent {
-            MaterialTheme {
-                IngredientsWidget(
-                    ingredients = listOf("2 cups flour", "1 tsp salt"),
-                    onAddIngredient = {},
-                    onRemoveIngredient = {},
-                )
-            }
-        }
+    fun emptyField_showsPlaceholderAndNoChips() {
+        setFreeTextContent()
 
-        composeTestRule
-            .onNodeWithText("View/Add Ingredient(s)")
-            .performClick()
-
-        composeTestRule
-            .onNodeWithText("Ingredients")
-            .assertIsDisplayed()
-
-        composeTestRule
-            .onNodeWithText("2 cups flour")
-            .assertIsDisplayed()
-
-        composeTestRule
-            .onNodeWithText("1 tsp salt")
-            .assertIsDisplayed()
+        composeTestRule.onNodeWithText("Add an ingredient").assertIsDisplayed()
+        composeTestRule.onNodeWithText("View/Add Ingredient(s)").assertDoesNotExist()
     }
 
     @Test
-    fun ingredientsWidget_customTitle_displaysCustomTitle() {
-        composeTestRule.setContent {
-            MaterialTheme {
-                IngredientsWidget(
-                    ingredients = emptyList(),
-                    onAddIngredient = {},
-                    onRemoveIngredient = {},
-                    title = "My Recipe Ingredients",
-                )
-            }
-        }
+    fun pickedIngredients_showAsChipsUnderTheField() {
+        setFreeTextContent(ingredients = listOf("Garlic", "Olive Oil"))
 
-        composeTestRule
-            .onNodeWithText("View/Add Ingredient(s)")
-            .performClick()
-
-        composeTestRule
-            .onNodeWithText("My Recipe Ingredients")
-            .assertIsDisplayed()
+        composeTestRule.onNodeWithText("Garlic").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Olive Oil").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Add another ingredient").assertIsDisplayed()
     }
 
     @Test
-    fun ingredientsWidget_emptyIngredients_displaysEmptyMessage() {
-        composeTestRule.setContent {
-            MaterialTheme {
-                IngredientsWidget(
-                    ingredients = emptyList(),
-                    onAddIngredient = {},
-                    onRemoveIngredient = {},
-                )
-            }
-        }
-
-        composeTestRule
-            .onNodeWithText("View/Add Ingredient(s)")
-            .performClick()
-
-        composeTestRule
-            .onNodeWithText("No ingredients added yet.")
-            .assertIsDisplayed()
-    }
-
-    @Test
-    fun ingredientsWidget_addIngredient_buttonDisabledWhenInputBlankOrWhitespace() {
-        composeTestRule.setContent {
-            MaterialTheme {
-                IngredientsWidget(
-                    ingredients = emptyList(),
-                    onAddIngredient = {},
-                    onRemoveIngredient = {},
-                )
-            }
-        }
-
-        composeTestRule
-            .onNodeWithText("View/Add Ingredient(s)")
-            .performClick()
-
-        composeTestRule
-            .onNodeWithText("Add")
-            .assertIsNotEnabled()
-
-        composeTestRule
-            .onNode(hasSetTextAction())
-            .performTextInput("   ")
-
-        composeTestRule
-            .onNodeWithText("Add")
-            .assertIsNotEnabled()
-    }
-
-    @Test
-    fun ingredientsWidget_addIngredient_triggersOnAddIngredientAndClearsInput() {
-        var addedIngredient: String? = null
-
-        composeTestRule.setContent {
-            MaterialTheme {
-                IngredientsWidget(
-                    ingredients = emptyList(),
-                    onAddIngredient = { addedIngredient = it },
-                    onRemoveIngredient = {},
-                )
-            }
-        }
-
-        composeTestRule
-            .onNodeWithText("View/Add Ingredient(s)")
-            .performClick()
-
-        composeTestRule
-            .onNode(hasSetTextAction())
-            .performTextInput("3 eggs")
-
-        composeTestRule
-            .onNodeWithText("Add")
-            .assertIsEnabled()
-            .performClick()
-
-        assertEquals("3 eggs", addedIngredient)
-
-        composeTestRule
-            .onNodeWithText("Add")
-            .assertIsNotEnabled()
-    }
-
-    @Test
-    fun ingredientsWidget_addIngredient_viaImeDone() {
-        var addedIngredient: String? = null
-
-        composeTestRule.setContent {
-            MaterialTheme {
-                IngredientsWidget(
-                    ingredients = emptyList(),
-                    onAddIngredient = { addedIngredient = it },
-                    onRemoveIngredient = {},
-                )
-            }
-        }
-
-        composeTestRule
-            .onNodeWithText("View/Add Ingredient(s)")
-            .performClick()
-
-        val node = composeTestRule.onNode(hasSetTextAction())
-        node.performTextInput("1 cup milk")
-        node.performImeAction()
-
-        assertEquals("1 cup milk", addedIngredient)
-    }
-
-    @Test
-    fun ingredientsWidget_tappingChipRemovesIngredient() {
+    fun tappingChipOrItsCloseIconRemovesIt() {
         var removedIndex: Int? = null
+        setFreeTextContent(ingredients = listOf("Flour", "Sugar"), onRemove = { removedIndex = it })
 
-        composeTestRule.setContent {
-            MaterialTheme {
-                IngredientsWidget(
-                    ingredients = listOf("Flour", "Sugar"),
-                    onAddIngredient = {},
-                    onRemoveIngredient = { removedIndex = it },
-                )
-            }
-        }
-
-        composeTestRule
-            .onNodeWithText("View/Add Ingredient(s)")
-            .performClick()
-
-        // Added ingredients are chips with no Edit action.
         composeTestRule.onNodeWithText("Edit").assertDoesNotExist()
 
-        composeTestRule
-            .onNodeWithContentDescription("Remove Sugar")
-            .performClick()
+        composeTestRule.onNodeWithContentDescription("Remove Sugar").performClick()
         assertEquals(1, removedIndex)
 
-        // Tapping the chip itself also removes it.
         composeTestRule.onNodeWithText("Flour").performClick()
         assertEquals(0, removedIndex)
     }
 
     @Test
-    fun ingredientsWidgetPreviews_renderWithoutCrashing() {
+    fun freeText_imeDoneAddsAndClearsInput() {
+        var added: String? = null
+        setFreeTextContent(onAdd = { added = it })
+
+        val field = composeTestRule.onNode(hasSetTextAction())
+        field.performTextInput("1 cup milk")
+        field.performImeAction()
+
+        assertEquals("1 cup milk", added)
+        composeTestRule.onNodeWithText("Add an ingredient").assertIsDisplayed() // input cleared
+    }
+
+    @Test
+    fun freeText_blankInputIsNotAdded() {
+        var added: String? = null
+        setFreeTextContent(onAdd = { added = it })
+
+        val field = composeTestRule.onNode(hasSetTextAction())
+        field.performTextInput("   ")
+        field.performImeAction()
+
+        assertNull(added)
+    }
+
+    @Test
+    fun previews_renderWithoutCrashing() {
         composeTestRule.setContent {
             IngredientsWidgetPreview()
             IngredientsWidgetEmptyPreview()
-            IngredientSuggestionsPreview()
             IngredientChipsPreview()
+            CategoryFilterPanelCollapsedPreview()
+            CategoryFilterPanelPreview()
+            CategoryFilterPanelFailedPreview()
         }
     }
 
@@ -282,11 +142,10 @@ class IngredientsWidgetTest {
                 )
             }
         }
-        composeTestRule.onNodeWithText("View/Add Ingredient(s)").performClick()
     }
 
     @Test
-    fun ingredientsWidget_reportsTypedTextAndShowsSearchResultsInTheirOrder() {
+    fun reportsTypedTextAndShowsSearchResultsInTheirOrder() {
         val queries = mutableListOf<String>()
         // Typo-tolerant, ranked results like Algolia's: "garlc" still finds Garlic.
         setSearchContent(queries = queries) { listOf("Garlic", "Garlic Powder", "Black Garlic") }
@@ -299,7 +158,7 @@ class IngredientsWidgetTest {
     }
 
     @Test
-    fun ingredientsWidget_tappingSearchResultAddsIt() {
+    fun tappingSearchResultAddsIt() {
         var added: String? = null
         setSearchContent(onAdd = { added = it }) { listOf("Garlic", "Garlic Powder") }
 
@@ -310,30 +169,84 @@ class IngredientsWidgetTest {
     }
 
     @Test
-    fun ingredientsWidget_restricted_addRequiresASearchResult() {
+    fun restricted_onlyASearchResultCanBeAdded() {
         val added = mutableListOf<String>()
         val index = listOf("Eggs", "Eggplant")
         setSearchContent(onAdd = { added += it }) { q -> index.filter { it.contains(q, ignoreCase = true) } }
         val field = composeTestRule.onNode(hasSetTextAction())
 
         field.performTextInput("dragonfruit")
-        composeTestRule.onNodeWithText("Add").assertIsNotEnabled()
-        composeTestRule.onNodeWithText("No matching ingredient").assertExists()
+        field.performImeAction()
+        composeTestRule.onNodeWithText("No matching ingredient", substring = true).assertExists()
+        assertEquals(emptyList<String>(), added)
 
         // Exact match (any case) among the results resolves to the canonical name.
         field.performTextReplacement("eggs")
-        composeTestRule.onNodeWithText("Add").assertIsEnabled().performClick()
+        field.performImeAction()
 
         assertEquals(listOf("Eggs"), added)
     }
 
     @Test
-    fun ingredientsWidget_alreadyAddedIngredientIsHiddenFromResults() {
+    fun imeDoneAddsTheTopSuggestionForPartialText() {
+        var added: String? = null
+        setSearchContent(onAdd = { added = it }) { listOf("Garlic", "Garlic Powder") }
+        val field = composeTestRule.onNode(hasSetTextAction())
+
+        field.performTextInput("garl")
+        field.performImeAction()
+
+        assertEquals("Garlic", added)
+    }
+
+    @Test
+    fun clearButtonEmptiesTheText() {
+        val queries = mutableListOf<String>()
+        setSearchContent(queries = queries) { listOf("Garlic") }
+
+        composeTestRule.onNode(hasSetTextAction()).performTextInput("garl")
+        composeTestRule.onNodeWithContentDescription("Clear text").performClick()
+
+        assertEquals("", queries.last())
+        composeTestRule.onNodeWithText("Add an ingredient").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Garlic").assertDoesNotExist()
+    }
+
+    @Test
+    fun noMatchMessageIsHiddenWhileSearching() {
+        composeTestRule.setContent {
+            MaterialTheme {
+                IngredientsWidget(
+                    ingredients = emptyList(),
+                    onAddIngredient = {},
+                    onRemoveIngredient = {},
+                    restrictToSuggestions = true,
+                    isSearching = true,
+                )
+            }
+        }
+        composeTestRule.onNode(hasSetTextAction()).performTextInput("dragon")
+
+        composeTestRule.onNodeWithContentDescription("Searching ingredients").assertExists()
+        composeTestRule.onNodeWithText("No matching ingredient", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun highlightMatch_boldsTheTypedTextCaseInsensitively() {
+        val styled = highlightMatch("Black Garlic", "garl")
+        assertEquals("Black Garlic", styled.text)
+        assertEquals(6, styled.spanStyles.single().start)
+        assertEquals(10, styled.spanStyles.single().end)
+        assertTrue(highlightMatch("Garlic", "garlc").spanStyles.isEmpty()) // typo match: no bold
+    }
+
+    @Test
+    fun alreadyAddedIngredientIsHiddenFromResults() {
         setSearchContent(ingredients = listOf("Garlic")) { listOf("Garlic", "Garlic Powder") }
 
         composeTestRule.onNode(hasSetTextAction()).performTextInput("garlic")
 
-        // "Garlic" only appears once: in the added list, not as a suggestion.
+        // "Garlic" only appears once: as a chip, not as a suggestion.
         composeTestRule.onAllNodesWithText("Garlic").assertCountEquals(1)
         composeTestRule.onNodeWithText("Garlic Powder").assertIsDisplayed()
     }
@@ -345,5 +258,74 @@ class IngredientsWidgetTest {
             visibleSuggestions(listOf("Sugar", "Garlic", "Garlic Powder", "sugar"), taken = setOf("garlic"))
         )
         assertEquals(5, visibleSuggestions((1..9).map { "Item $it" }).size)
+    }
+
+    // --- Category panel ----------------------------------------------------------------------
+
+    @Test
+    fun categoryPanel_togglesSelectionAndShowsSelectedNamesWithCount() {
+        val categories = listOf(Category("k", "Korean"), Category("t", "Thai"))
+        composeTestRule.setContent {
+            val selected = remember { mutableStateListOf<String>() }
+            MaterialTheme {
+                CategoryFilterPanel(
+                    categories = categories,
+                    selectedIds = selected,
+                    onToggleCategory = { id -> if (id in selected) selected.remove(id) else selected.add(id) },
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("Any category").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Korean").assertDoesNotExist() // collapsed by default
+        composeTestRule.onNodeWithText("Categories").performClick()
+        composeTestRule.onNodeWithText("Korean").assertIsNotSelected().performClick()
+
+        composeTestRule.onNodeWithText("Korean").assertIsSelected()
+        composeTestRule.onNodeWithText("Selected: Korean").assertIsDisplayed()
+        composeTestRule.onNodeWithText("1").assertIsDisplayed()
+
+        composeTestRule.onNodeWithText("Korean").performClick()
+        composeTestRule.onNodeWithText("Korean").assertIsNotSelected()
+        composeTestRule.onNodeWithText("Any category").assertIsDisplayed()
+    }
+
+    @Test
+    fun categoryPanel_startsCollapsedAndHeaderTogglesChips() {
+        composeTestRule.setContent {
+            MaterialTheme {
+                CategoryFilterPanel(
+                    categories = listOf(Category("k", "Korean")),
+                    selectedIds = emptyList(),
+                    onToggleCategory = {},
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("Korean").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Categories").performClick()
+        composeTestRule.onNodeWithText("Korean").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Categories").performClick()
+        composeTestRule.onNodeWithText("Korean").assertDoesNotExist()
+    }
+
+    @Test
+    fun categoryPanel_failedLoadOffersRetry() {
+        var retried = false
+        composeTestRule.setContent {
+            MaterialTheme {
+                CategoryFilterPanel(
+                    categories = emptyList(),
+                    selectedIds = emptyList(),
+                    onToggleCategory = {},
+                    loadFailed = true,
+                    onRetry = { retried = true },
+                    initiallyExpanded = true,
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("Retry").performClick()
+        assertEquals(true, retried)
     }
 }

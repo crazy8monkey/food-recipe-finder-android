@@ -5,6 +5,7 @@ import com.schmidt.foodrecipefinder.domain.model.Ingredient
 import com.schmidt.foodrecipefinder.domain.model.Recipe
 import com.schmidt.foodrecipefinder.domain.model.SearchResult
 import com.schmidt.foodrecipefinder.domain.repository.RecipeRepository
+import com.schmidt.foodrecipefinder.domain.usecase.GetCategoriesUseCase
 import com.schmidt.foodrecipefinder.domain.usecase.SearchIngredientsUseCase
 import com.schmidt.foodrecipefinder.domain.usecase.SearchRecipesByIngredientsUseCase
 import com.schmidt.foodrecipefinder.domain.usecase.SearchRecipesUseCase
@@ -35,10 +36,16 @@ class RecipeListViewModelTest {
             Ingredient("id-garlic-powder", "Garlic Powder"),
             Ingredient("id-oil", "Olive Oil"),
         ),
-        private val ingredientSearchFails: Boolean = false
+        private val ingredientSearchFails: Boolean = false,
+        private val categories: List<Category> = listOf(
+            Category("id-korean", "Korean"),
+            Category("id-thai", "Thai"),
+        ),
+        var categoriesFail: Boolean = false
     ) : RecipeRepository {
         val ingredientQueries = mutableListOf<String>()
         val searchedIngredientIds = mutableListOf<List<String>>()
+        val searchedCategoryIds = mutableListOf<List<String>>()
 
         override suspend fun searchIngredients(query: String, limit: Int): Result<List<Ingredient>> {
             ingredientQueries += query
@@ -49,10 +56,12 @@ class RecipeListViewModelTest {
         override suspend fun searchRecipes(
             query: String,
             ingredientIds: List<String>,
+            categoryIds: List<String>,
             page: Int,
             hitsPerPage: Int
         ): Result<SearchResult<Recipe>> {
             searchedIngredientIds += ingredientIds
+            searchedCategoryIds += categoryIds
             return Result.success(SearchResult(listOf(Recipe(id = "r1", name = "Aglio e Olio")), 0, 1, 1))
         }
 
@@ -62,13 +71,15 @@ class RecipeListViewModelTest {
             hitsPerPage: Int
         ): Result<SearchResult<Recipe>> = Result.success(SearchResult(emptyList(), 0, 0, 0))
 
-        override suspend fun getAllCategories(): Result<List<Category>> = Result.success(emptyList())
+        override suspend fun getAllCategories(): Result<List<Category>> =
+            if (categoriesFail) Result.failure(RuntimeException("offline")) else Result.success(categories)
     }
 
     private fun viewModel(repository: RecipeRepository) = RecipeListViewModel(
         searchRecipesUseCase = SearchRecipesUseCase(repository),
         searchRecipesByIngredientsUseCase = SearchRecipesByIngredientsUseCase(repository),
-        searchIngredientsUseCase = SearchIngredientsUseCase(repository)
+        searchIngredientsUseCase = SearchIngredientsUseCase(repository),
+        getCategoriesUseCase = GetCategoriesUseCase(repository)
     )
 
     @Before
@@ -87,6 +98,7 @@ class RecipeListViewModelTest {
         vm.onIngredientQueryChange("gar")
         advanceTimeBy(RecipeListViewModel.INGREDIENT_SEARCH_DEBOUNCE_MILLIS - 1)
         assertTrue(repo.ingredientQueries.isEmpty()) // still within the debounce window
+        assertTrue(vm.uiState.value.isSearchingIngredients) // already "searching", so no "no match" flash
 
         advanceUntilIdle()
 
@@ -141,5 +153,39 @@ class RecipeListViewModelTest {
 
         assertEquals(listOf("garlic"), vm.uiState.value.unmatchedIngredients)
         assertEquals(emptyList<String>(), repo.searchedIngredientIds.last())
+    }
+
+    @Test
+    fun `categories load on start and toggling one filters recipes by its id`() = runTest(dispatcher) {
+        val repo = FakeRecipeRepository()
+        val vm = viewModel(repo)
+        advanceUntilIdle()
+
+        assertEquals(listOf("Korean", "Thai"), vm.uiState.value.categories.map { it.name })
+
+        vm.toggleCategory("id-thai")
+        vm.toggleCategory("id-korean")
+        advanceUntilIdle()
+        assertEquals(listOf("id-thai", "id-korean"), repo.searchedCategoryIds.last())
+        assertEquals(listOf("Thai", "Korean"), vm.uiState.value.selectedCategoryNames)
+
+        vm.toggleCategory("id-thai") // deselect
+        advanceUntilIdle()
+        assertEquals(listOf("id-korean"), repo.searchedCategoryIds.last())
+    }
+
+    @Test
+    fun `failed category load can be retried`() = runTest(dispatcher) {
+        val repo = FakeRecipeRepository(categoriesFail = true)
+        val vm = viewModel(repo)
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.categoriesLoadFailed)
+
+        repo.categoriesFail = false
+        vm.loadCategories()
+        advanceUntilIdle()
+
+        assertFalse(vm.uiState.value.categoriesLoadFailed)
+        assertEquals(2, vm.uiState.value.categories.size)
     }
 }

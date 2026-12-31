@@ -19,6 +19,7 @@ class SearchRecipesUseCaseTest {
         override suspend fun searchRecipes(
             query: String,
             ingredientIds: List<String>,
+            categoryIds: List<String>,
             page: Int,
             hitsPerPage: Int
         ): Result<SearchResult<Recipe>> {
@@ -38,7 +39,7 @@ class SearchRecipesUseCaseTest {
             ingredients: List<String>,
             page: Int,
             hitsPerPage: Int
-        ): Result<SearchResult<Recipe>> = searchRecipes("", ingredients, page, hitsPerPage)
+        ): Result<SearchResult<Recipe>> = searchRecipes(query = "", ingredientIds = ingredients, categoryIds = emptyList(), page = page, hitsPerPage = hitsPerPage)
 
         override suspend fun searchIngredients(query: String, limit: Int): Result<List<Ingredient>> =
             Result.success(emptyList())

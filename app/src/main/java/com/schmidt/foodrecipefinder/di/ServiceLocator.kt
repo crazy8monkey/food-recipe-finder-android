@@ -8,6 +8,7 @@ import com.schmidt.foodrecipefinder.data.remote.datasource.AlgoliaRecipeDataSour
 import com.schmidt.foodrecipefinder.data.remote.datasource.AlgoliaRecipeDataSourceImpl
 import com.schmidt.foodrecipefinder.data.repository.RecipeRepositoryImpl
 import com.schmidt.foodrecipefinder.domain.repository.RecipeRepository
+import com.schmidt.foodrecipefinder.domain.usecase.GetCategoriesUseCase
 import com.schmidt.foodrecipefinder.domain.usecase.SearchIngredientsUseCase
 import com.schmidt.foodrecipefinder.domain.usecase.SearchRecipesByIngredientsUseCase
 import com.schmidt.foodrecipefinder.domain.usecase.SearchRecipesUseCase
@@ -61,6 +62,9 @@ object ServiceLocator {
 
     val searchIngredientsUseCase: SearchIngredientsUseCase
         get() = SearchIngredientsUseCase(repository = recipeRepository)
+
+    val getCategoriesUseCase: GetCategoriesUseCase
+        get() = GetCategoriesUseCase(repository = recipeRepository)
 
     fun reset() {
         algoliaConfigProvider = defaultConfigProvider

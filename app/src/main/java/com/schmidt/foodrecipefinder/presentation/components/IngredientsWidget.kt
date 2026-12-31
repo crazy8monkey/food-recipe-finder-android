@@ -1,36 +1,27 @@
 package com.schmidt.foodrecipefinder.presentation.components
 
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -38,28 +29,25 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.schmidt.foodrecipefinder.R
-import com.schmidt.foodrecipefinder.ui.theme.AccentPink
 import com.schmidt.foodrecipefinder.ui.theme.HeaderNavyBlue
-import com.schmidt.foodrecipefinder.ui.theme.IngredientsPillText
 
 /**
- * Button-style widget for adding/removing ingredients.
- *
- * Renders as a full-width button; tapping it opens a bottom sheet with the editor. Added
- * ingredients are shown as chips that are removed by tapping them. The ingredient list is hoisted.
+ * Ingredient search: a Material outlined text field with an autocomplete dropdown
+ * ([ExposedDropdownMenuBox]), and the picked ingredients as removable input chips below it.
  *
  * Search is driven by the caller (e.g. the Algolia ingredients index):
  * @param onQueryChange Called with the text as the user types; the caller searches with it.
@@ -76,191 +64,149 @@ fun IngredientsWidget(
     onAddIngredient: (String) -> Unit,
     onRemoveIngredient: (index: Int) -> Unit,
     modifier: Modifier = Modifier,
-    title: String = "Ingredients",
     suggestions: List<String> = emptyList(),
     onQueryChange: (String) -> Unit = {},
     restrictToSuggestions: Boolean = false,
     isSearching: Boolean = false,
 ) {
-    var showSheet by rememberSaveable { mutableStateOf(false) }
-
-    Surface(
-        onClick = { showSheet = true },
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = 56.dp),
-        shape = RoundedCornerShape(percent = 50),
-        color = Color.White,
-        shadowElevation = 6.dp,
-    ) {
-        Row(
-            modifier = Modifier.padding(start = 20.dp, end = 16.dp, top = 14.dp, bottom = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "View/Add Ingredient(s)",
-                style = MaterialTheme.typography.bodyLarge,
-                fontSize = 18.sp,
-                color = IngredientsPillText,
-                modifier = Modifier.weight(1f),
-            )
-            PlusCircleIcon(
-                modifier = Modifier
-                    .padding(start = 12.dp)
-                    .size(20.dp),
-            )
-        }
-    }
-
-    if (showSheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showSheet = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = Color.White,
-        ) {
-            IngredientsEditor(
-                ingredients = ingredients,
-                onAddIngredient = onAddIngredient,
-                onRemoveIngredient = onRemoveIngredient,
-                title = title,
-                suggestions = suggestions,
-                onQueryChange = onQueryChange,
-                restrictToSuggestions = restrictToSuggestions,
-                isSearching = isSearching,
-                modifier = Modifier
-                    .navigationBarsPadding()
-                    .imePadding(),
-            )
-        }
-    }
-}
-
-@Composable
-private fun PlusCircleIcon(modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier) {
-        drawCircle(color = AccentPink)
-        val arm = size.minDimension * 0.25f
-        val stroke = size.minDimension * 0.13f
-        drawLine(Color.White, Offset(center.x - arm, center.y), Offset(center.x + arm, center.y), stroke, StrokeCap.Round)
-        drawLine(Color.White, Offset(center.x, center.y - arm), Offset(center.x, center.y + arm), stroke, StrokeCap.Round)
-    }
-}
-
-/** Editor for adding ingredients and removing added ones (shown as chips). */
-@Composable
-private fun IngredientsEditor(
-    ingredients: List<String>,
-    onAddIngredient: (String) -> Unit,
-    onRemoveIngredient: (index: Int) -> Unit,
-    title: String,
-    suggestions: List<String>,
-    onQueryChange: (String) -> Unit,
-    restrictToSuggestions: Boolean,
-    isSearching: Boolean,
-    modifier: Modifier = Modifier,
-) {
     var input by rememberSaveable { mutableStateOf("") }
+    var menuOpen by remember { mutableStateOf(false) }
 
     fun setInput(value: String) {
         input = value
+        menuOpen = value.isNotBlank()
         onQueryChange(value)
     }
 
-    // Names already in the list aren't suggested again.
+    // Names already picked aren't suggested again.
     val taken = ingredients.map { it.lowercase() }.toSet()
     val matches = if (input.isBlank()) emptyList() else visibleSuggestions(suggestions, taken)
-    // When restricted, the typed text must resolve to exactly one suggested ingredient.
+    // What Done adds. When restricted: an exact match, else the top (best-ranked) suggestion.
     val resolved: String? = when {
         !restrictToSuggestions -> input.trim().takeIf { it.isNotEmpty() }
         else -> matches.firstOrNull { it.equals(input.trim(), ignoreCase = true) }
-            ?: matches.singleOrNull()
+            ?: matches.firstOrNull()
     }
+    val noMatch = restrictToSuggestions && input.isNotBlank() && !isSearching && matches.isEmpty()
 
     fun commit(value: String) {
         onAddIngredient(value)
         setInput("")
     }
 
-    fun submit() {
-        commit(resolved ?: return)
-    }
-
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = HeaderNavyBlue,
-        )
-
-        OutlinedTextField(
-            value = input,
-            onValueChange = ::setInput,
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            label = { Text("Add an ingredient") },
-            placeholder = { Text(if (restrictToSuggestions) "Search, e.g. garlic" else "e.g. 2 cups flour") },
-            supportingText = if (restrictToSuggestions && input.isNotBlank() && resolved == null) {
-                {
-                    Text(
-                        when {
-                            matches.isNotEmpty() -> "Choose an ingredient from the list"
-                            isSearching -> "Searching…"
-                            else -> "No matching ingredient"
+    Column(modifier = modifier.fillMaxWidth()) {
+        ExposedDropdownMenuBox(
+            expanded = menuOpen && matches.isNotEmpty(),
+            onExpandedChange = { menuOpen = it && input.isNotBlank() },
+        ) {
+            OutlinedTextField(
+                value = input,
+                onValueChange = ::setInput,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable),
+                singleLine = true,
+                label = { Text(if (ingredients.isEmpty()) "Add an ingredient" else "Add another ingredient") },
+                placeholder = { Text(if (restrictToSuggestions) "e.g. garlic" else "e.g. 2 cups flour") },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_search), contentDescription = null) },
+                trailingIcon = when {
+                    isSearching && input.isNotBlank() -> {
+                        {
+                            CircularProgressIndicator(
+                                color = HeaderNavyBlue,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .semantics { contentDescription = "Searching ingredients" },
+                            )
                         }
+                    }
+                    input.isNotEmpty() -> {
+                        {
+                            IconButton(onClick = { setInput("") }) {
+                                Icon(painterResource(R.drawable.ic_close), contentDescription = "Clear text")
+                            }
+                        }
+                    }
+                    else -> null
+                },
+                supportingText = if (noMatch) {
+                    { Text("No matching ingredient for \"${input.trim()}\"") }
+                } else {
+                    null
+                },
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.None,
+                    // Autocorrect rewrites partial words ("papr" -> "paper") and fights the search.
+                    autoCorrectEnabled = false,
+                    imeAction = ImeAction.Done,
+                ),
+                keyboardActions = KeyboardActions(onDone = { resolved?.let(::commit) }),
+                shape = MaterialTheme.shapes.medium,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = Color.White,
+                    unfocusedContainerColor = Color.White,
+                    focusedBorderColor = HeaderNavyBlue,
+                    focusedLabelColor = HeaderNavyBlue,
+                    focusedLeadingIconColor = HeaderNavyBlue,
+                    cursorColor = HeaderNavyBlue,
+                ),
+            )
+
+            ExposedDropdownMenu(
+                expanded = menuOpen && matches.isNotEmpty(),
+                onDismissRequest = { menuOpen = false },
+                containerColor = Color.White,
+            ) {
+                matches.forEach { name ->
+                    // The row Done would add is highlighted.
+                    val isDoneTarget = restrictToSuggestions && name == resolved
+                    DropdownMenuItem(
+                        text = { Text(highlightMatch(name, input.trim())) },
+                        onClick = { commit(name) },
+                        modifier = if (isDoneTarget) {
+                            Modifier.background(MaterialTheme.colorScheme.surfaceVariant)
+                        } else {
+                            Modifier
+                        },
                     )
                 }
-            } else {
-                null
-            },
-            keyboardOptions = KeyboardOptions(
-                capitalization = KeyboardCapitalization.Sentences,
-                imeAction = ImeAction.Done,
-            ),
-            keyboardActions = KeyboardActions(onDone = { submit() }),
-            shape = RoundedCornerShape(6.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = HeaderNavyBlue,
-                focusedLabelColor = HeaderNavyBlue,
-                cursorColor = HeaderNavyBlue,
-            ),
-        )
-
-        if (matches.isNotEmpty()) {
-            IngredientSuggestions(
-                suggestions = matches,
-                onPick = ::commit,
-            )
+            }
         }
 
-        Button(
-            onClick = ::submit,
-            enabled = resolved != null,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp),
-            shape = RoundedCornerShape(6.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = HeaderNavyBlue),
-        ) {
-            Text("Add")
-        }
-
-        if (ingredients.isEmpty()) {
-            Text(
-                text = "No ingredients added yet.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        } else {
+        if (ingredients.isNotEmpty()) {
             IngredientChips(
                 ingredients = ingredients,
                 onRemove = onRemoveIngredient,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+    }
+}
+
+/** Picked ingredients as Material input chips; tapping a chip (or its ✕) removes it. */
+@Composable
+private fun IngredientChips(
+    ingredients: List<String>,
+    onRemove: (index: Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    FlowRow(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        ingredients.forEachIndexed { index, ingredient ->
+            InputChip(
+                selected = false,
+                onClick = { onRemove(index) },
+                label = { Text(ingredient) },
+                trailingIcon = {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_close),
+                        contentDescription = "Remove $ingredient",
+                        modifier = Modifier.size(InputChipDefaults.IconSize),
+                    )
+                },
             )
         }
     }
@@ -282,69 +228,17 @@ internal fun visibleSuggestions(
 
 private const val MAX_SUGGESTIONS = 5
 
-@Composable
-private fun IngredientSuggestions(
-    suggestions: List<String>,
-    onPick: (String) -> Unit,
-) {
-    Surface(
-        shape = RoundedCornerShape(6.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column {
-            suggestions.forEachIndexed { index, name ->
-                if (index > 0) HorizontalDivider()
-                Text(
-                    text = name,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = HeaderNavyBlue,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(onClickLabel = "Add $name") { onPick(name) }
-                        .heightIn(min = 48.dp)
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                )
-            }
-        }
-    }
-}
-
-/** Added ingredients as wrapping chips; tapping a chip (or its ✕) removes it. */
-@Composable
-private fun IngredientChips(
-    ingredients: List<String>,
-    onRemove: (index: Int) -> Unit,
-) {
-    FlowRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        ingredients.forEachIndexed { index, ingredient ->
-            InputChip(
-                selected = false,
-                onClick = { onRemove(index) },
-                label = { Text(ingredient) },
-                trailingIcon = {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_close),
-                        contentDescription = "Remove $ingredient",
-                        modifier = Modifier.size(InputChipDefaults.IconSize),
-                    )
-                },
-                colors = InputChipDefaults.inputChipColors(
-                    labelColor = HeaderNavyBlue,
-                    trailingIconColor = HeaderNavyBlue,
-                ),
-            )
-        }
-    }
+/** [name] with the first case-insensitive occurrence of [query] in bold (typo matches stay plain). */
+internal fun highlightMatch(name: String, query: String): AnnotatedString = buildAnnotatedString {
+    append(name)
+    val start = if (query.isBlank()) -1 else name.indexOf(query, ignoreCase = true)
+    if (start >= 0) addStyle(SpanStyle(fontWeight = FontWeight.Bold), start, start + query.length)
 }
 
 @Preview(showBackground = true, widthDp = 360)
 @Composable
 internal fun IngredientsWidgetPreview() {
-    val ingredients = remember { mutableStateListOf("2 cups flour", "1 tsp salt", "3 eggs") }
+    val ingredients = remember { mutableStateListOf("Garlic", "Olive Oil", "Garbanzo Beans") }
     MaterialTheme {
         IngredientsWidget(
             ingredients = ingredients,
@@ -352,32 +246,6 @@ internal fun IngredientsWidgetPreview() {
             onRemoveIngredient = { ingredients.removeAt(it) },
             modifier = Modifier.padding(16.dp),
         )
-    }
-}
-
-@Preview(showBackground = true, widthDp = 360, heightDp = 360)
-@Composable
-internal fun IngredientSuggestionsPreview() {
-    MaterialTheme {
-        Column(Modifier.padding(16.dp)) {
-            IngredientSuggestions(
-                suggestions = visibleSuggestions(listOf("Garlic", "Garlic Powder", "Garam Masala", "Sugar")),
-                onPick = {},
-            )
-        }
-    }
-}
-
-@Preview(showBackground = true, widthDp = 360)
-@Composable
-internal fun IngredientChipsPreview() {
-    MaterialTheme {
-        Column(Modifier.padding(16.dp)) {
-            IngredientChips(
-                ingredients = listOf("Garlic", "Garbanzo Beans", "Garam Masala", "Olive Oil", "Salt"),
-                onRemove = {},
-            )
-        }
     }
 }
 
@@ -389,6 +257,18 @@ internal fun IngredientsWidgetEmptyPreview() {
             ingredients = emptyList(),
             onAddIngredient = {},
             onRemoveIngredient = {},
+            modifier = Modifier.padding(16.dp),
+        )
+    }
+}
+
+@Preview(showBackground = true, widthDp = 360)
+@Composable
+internal fun IngredientChipsPreview() {
+    MaterialTheme {
+        IngredientChips(
+            ingredients = listOf("Garlic", "Garbanzo Beans", "Garam Masala", "Olive Oil", "Salt"),
+            onRemove = {},
             modifier = Modifier.padding(16.dp),
         )
     }

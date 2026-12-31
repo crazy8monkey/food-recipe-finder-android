@@ -3,8 +3,10 @@ package com.schmidt.foodrecipefinder.presentation.recipes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.schmidt.foodrecipefinder.di.ServiceLocator
+import com.schmidt.foodrecipefinder.domain.model.Category
 import com.schmidt.foodrecipefinder.domain.model.Ingredient
 import com.schmidt.foodrecipefinder.domain.model.Recipe
+import com.schmidt.foodrecipefinder.domain.usecase.GetCategoriesUseCase
 import com.schmidt.foodrecipefinder.domain.usecase.SearchIngredientsUseCase
 import com.schmidt.foodrecipefinder.domain.usecase.SearchRecipesByIngredientsUseCase
 import com.schmidt.foodrecipefinder.domain.usecase.SearchRecipesUseCase
@@ -16,7 +18,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -30,13 +31,23 @@ data class RecipeListUiState(
     val isSearchingIngredients: Boolean = false,
     /** True when the last ingredient search failed (e.g. offline); the widget then allows free text. */
     val ingredientSearchFailed: Boolean = false,
+    /** All categories from the Algolia categories index, sorted by name. */
+    val categories: List<Category> = emptyList(),
+    /** Ids of the categories the user picked, in the order picked. */
+    val selectedCategoryIds: List<String> = emptyList(),
+    val isLoadingCategories: Boolean = false,
+    val categoriesLoadFailed: Boolean = false,
     val query: String = "",
     val recipes: List<Recipe> = emptyList(),
     val isLoading: Boolean = false,
     val error: String? = null
 ) {
     val hasFilters: Boolean
-        get() = ingredients.isNotEmpty()
+        get() = ingredients.isNotEmpty() || selectedCategoryIds.isNotEmpty()
+
+    /** Names of the picked categories, in the order picked. */
+    val selectedCategoryNames: List<String>
+        get() = selectedCategoryIds.mapNotNull { id -> categories.firstOrNull { it.id == id }?.name }
 
     /** Ids of the picked ingredients, for the Algolia `ingredientIds` filter. */
     val selectedIngredientIds: List<String>
@@ -52,6 +63,7 @@ class RecipeListViewModel(
     private val searchRecipesUseCase: SearchRecipesUseCase = ServiceLocator.searchRecipesUseCase,
     private val searchRecipesByIngredientsUseCase: SearchRecipesByIngredientsUseCase = ServiceLocator.searchRecipesByIngredientsUseCase,
     private val searchIngredientsUseCase: SearchIngredientsUseCase = ServiceLocator.searchIngredientsUseCase,
+    private val getCategoriesUseCase: GetCategoriesUseCase = ServiceLocator.getCategoriesUseCase,
     /** Wait this long after the last keystroke before querying the ingredients index. */
     ingredientSearchDebounceMillis: Long = INGREDIENT_SEARCH_DEBOUNCE_MILLIS
 ) : ViewModel() {
@@ -66,17 +78,51 @@ class RecipeListViewModel(
         viewModelScope.launch {
             ingredientQuery
                 .debounce(ingredientSearchDebounceMillis)
-                .distinctUntilChanged()
                 // A newer query cancels the in-flight request for an older one.
                 .collectLatest { query -> searchIngredients(query) }
         }
+        loadCategories()
+    }
+
+    /** Loads the category list; call again to retry after a failure. */
+    fun loadCategories() {
+        if (_uiState.value.isLoadingCategories) return
+        _uiState.update { it.copy(isLoadingCategories = true, categoriesLoadFailed = false) }
+        viewModelScope.launch {
+            val result = getCategoriesUseCase()
+            _uiState.update { state ->
+                result.fold(
+                    onSuccess = { state.copy(categories = it, isLoadingCategories = false) },
+                    onFailure = { state.copy(isLoadingCategories = false, categoriesLoadFailed = true) }
+                )
+            }
+        }
+    }
+
+    /** Selects or deselects a category and re-runs the recipe search. */
+    fun toggleCategory(categoryId: String) {
+        _uiState.update { state ->
+            val selected = state.selectedCategoryIds
+            state.copy(
+                selectedCategoryIds = if (categoryId in selected) selected - categoryId else selected + categoryId
+            )
+        }
+        search()
     }
 
     /** Called as the user types in the ingredient field. */
     fun onIngredientQueryChange(query: String) {
-        ingredientQuery.value = query.trim()
-        if (query.isBlank()) {
-            _uiState.update { it.copy(ingredientSuggestions = emptyList(), isSearchingIngredients = false) }
+        val trimmed = query.trim()
+        // Same search text (e.g. only a trailing space added): nothing new to search.
+        if (trimmed == ingredientQuery.value) return
+        ingredientQuery.value = trimmed
+        _uiState.update {
+            if (trimmed.isEmpty()) {
+                it.copy(ingredientSuggestions = emptyList(), isSearchingIngredients = false)
+            } else {
+                // Searching from the first keystroke, so the UI doesn't flash "no match" during the debounce.
+                it.copy(isSearchingIngredients = true)
+            }
         }
     }
 
@@ -145,7 +191,8 @@ class RecipeListViewModel(
             val result = if (currentState.hasFilters || currentState.query.isNotBlank()) {
                 searchRecipesUseCase(
                     query = currentState.query,
-                    ingredientIds = currentState.selectedIngredientIds
+                    ingredientIds = currentState.selectedIngredientIds,
+                    categoryIds = currentState.selectedCategoryIds
                 )
             } else {
                 searchRecipesByIngredientsUseCase(
